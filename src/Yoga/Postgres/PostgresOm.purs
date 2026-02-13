@@ -39,13 +39,13 @@ query
    . ReadForeign a
   => PG.SQL
   -> Array PG.PGValue
-  -> Om.Om { postgres :: PG.Connection | r } (parseError :: MultipleErrors | err) (Array a)
+  -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) (Array a)
 query sql params = do
-  { postgres } <- Om.ask
-  result <- liftAff $ PG.query sql params postgres
+  { postgresConnection } <- Om.ask
+  result <- liftAff $ PG.query sql params postgresConnection
   traverse parseRow result.rows
   where
-  parseRow :: Foreign -> Om.Om { postgres :: PG.Connection | r } (parseError :: MultipleErrors | err) a
+  parseRow :: Foreign -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) a
   parseRow row = case (JSON.read row :: Either _ a) of
     Left errors -> Om.throw { parseError: errors }
     Right parsed -> pure parsed
@@ -58,10 +58,10 @@ queryOne
    . ReadForeign a
   => PG.SQL
   -> Array PG.PGValue
-  -> Om.Om { postgres :: PG.Connection | r } (parseError :: MultipleErrors | err) (Maybe a)
+  -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) (Maybe a)
 queryOne sql params = do
-  { postgres } <- Om.ask
-  maybeRow <- liftAff $ PG.queryOne sql params postgres
+  { postgresConnection } <- Om.ask
+  maybeRow <- liftAff $ PG.queryOne sql params postgresConnection
   case maybeRow of
     Nothing -> pure Nothing
     Just row -> case (JSON.read row :: Either _ a) of
@@ -77,10 +77,10 @@ queryUnsafe
   :: forall @a r err
    . PG.SQL
   -> Array PG.PGValue
-  -> Om.Om { postgres :: PG.Connection | r } err (Array a)
+  -> Om.Om { postgresConnection :: PG.Connection | r } err (Array a)
 queryUnsafe sql params = do
-  { postgres } <- Om.ask
-  result <- liftAff $ PG.query sql params postgres
+  { postgresConnection } <- Om.ask
+  result <- liftAff $ PG.query sql params postgresConnection
   pure $ unsafeCoerce result.rows
 
 -- | Query one row and unsafeCoerce to the desired type (bypasses yoga-json parsing)
@@ -90,29 +90,29 @@ queryOneUnsafe
   :: forall @a r err
    . PG.SQL
   -> Array PG.PGValue
-  -> Om.Om { postgres :: PG.Connection | r } err (Maybe a)
+  -> Om.Om { postgresConnection :: PG.Connection | r } err (Maybe a)
 queryOneUnsafe sql params = do
-  { postgres } <- Om.ask
-  maybeRow <- liftAff $ PG.queryOne sql params postgres
+  { postgresConnection } <- Om.ask
+  maybeRow <- liftAff $ PG.queryOne sql params postgresConnection
   pure $ unsafeCoerce maybeRow
 
 -- * Execute operations (no parsing needed)
 
-execute :: forall r err. PG.SQL -> Array PG.PGValue -> Om.Om { postgres :: PG.Connection | r } err Int
+execute :: forall r err. PG.SQL -> Array PG.PGValue -> Om.Om { postgresConnection :: PG.Connection | r } err Int
 execute sql params = do
-  { postgres } <- Om.ask
-  liftAff $ PG.execute sql params postgres
+  { postgresConnection } <- Om.ask
+  liftAff $ PG.execute sql params postgresConnection
 
-executeSimple :: forall r err. PG.SQL -> Om.Om { postgres :: PG.Connection | r } err Int
+executeSimple :: forall r err. PG.SQL -> Om.Om { postgresConnection :: PG.Connection | r } err Int
 executeSimple sql = do
-  { postgres } <- Om.ask
-  liftAff $ PG.executeSimple sql postgres
+  { postgresConnection } <- Om.ask
+  liftAff $ PG.executeSimple sql postgresConnection
 
 -- Transaction support
-begin :: forall r err. Om.Om { postgres :: PG.Connection | r } err PG.Transaction
+begin :: forall r err. Om.Om { postgresConnection :: PG.Connection | r } err PG.Transaction
 begin = do
-  { postgres } <- Om.ask
-  liftAff $ PG.begin postgres
+  { postgresConnection } <- Om.ask
+  liftAff $ PG.begin postgresConnection
 
 commit :: forall r err. PG.Transaction -> Om.Om r err Unit
 commit txn = liftAff $ PG.commit txn

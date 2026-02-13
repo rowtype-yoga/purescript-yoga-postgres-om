@@ -26,11 +26,11 @@ type PostgresConfig =
   }
 
 -- | Row type for Postgres service
-type PostgresL r = (postgres :: Connection | r)
+type PostgresL r = (postgresConnection :: Connection | r)
 
 -- | Create a Postgres layer that provides Connection as a service
 -- | Requires PostgresConfig in context
-postgresLayer :: forall r. OmLayer (postgresConfig :: PostgresConfig | r) (PostgresL ()) ()
+postgresLayer :: forall r. OmLayer (postgresConfig :: PostgresConfig | r) (PostgresL ()) { | PostgresL () }
 postgresLayer = makeLayer do
   { postgresConfig } <- Om.ask
   conn <- liftEffect $ PG.postgres postgresConfig
@@ -39,14 +39,14 @@ postgresLayer = makeLayer do
     "🐘 Postgres connected: " <> show postgresConfig.host <> ":" <> show postgresConfig.port
   liftEffect $ Console.log $
     "   Database: " <> show postgresConfig.database <> " (healthy: " <> show healthy <> ")"
-  pure { postgres: conn }
+  pure { postgresConnection: conn }
 
 -- | Create a Postgres layer with inline config
 -- | Useful when you don't need config from context
 postgresLayer'
   :: forall r
    . PostgresConfig
-  -> OmLayer r (PostgresL ()) ()
+  -> OmLayer r (PostgresL ()) { | PostgresL () }
 postgresLayer' config = makeLayer do
   conn <- liftEffect $ PG.postgres config
   healthy <- liftAff $ PG.ping conn
@@ -54,7 +54,7 @@ postgresLayer' config = makeLayer do
     "🐘 Postgres connected: " <> show config.host <> ":" <> show config.port
   liftEffect $ Console.log $
     "   Database: " <> show config.database <> " (healthy: " <> show healthy <> ")"
-  pure { postgres: conn }
+  pure { postgresConnection: conn }
 
 -- | Helper to avoid the annoying ({} :: {}) pattern
 noContext :: {}

@@ -27,10 +27,10 @@ executeSql
   => ReadForeign result
   => SQLQuery params
   -> { | params }
-  -> Om.Om { postgres :: PG.Connection | r } (parseError :: String | err) (Array result)
+  -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: String | err) (Array result)
 executeSql sqlQuery params = do
-  { postgres } <- Om.ask
-  result <- liftAff $ TypedQuery.executeSql @params @result sqlQuery params postgres
+  { postgresConnection } <- Om.ask
+  result <- liftAff $ TypedQuery.executeSql @params @result sqlQuery params postgresConnection
   case result of
     Left err -> Om.throw { parseError: err }
     Right rows -> pure rows
@@ -42,10 +42,10 @@ executeSqlOne
   => ReadForeign result
   => SQLQuery params
   -> { | params }
-  -> Om.Om { postgres :: PG.Connection | r } (parseError :: String | err) (Maybe result)
+  -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: String | err) (Maybe result)
 executeSqlOne sqlQuery params = do
-  { postgres } <- Om.ask
-  result <- liftAff $ TypedQuery.executeSqlOne @params @result sqlQuery params postgres
+  { postgresConnection } <- Om.ask
+  result <- liftAff $ TypedQuery.executeSqlOne @params @result sqlQuery params postgresConnection
   case result of
     Left err -> Om.throw { parseError: err }
     Right maybeRow -> pure maybeRow
@@ -56,10 +56,10 @@ executeMutation
    . HFoldlWithIndex TurnIntoSQLParam (Map String SQLParameter) { | params } (Map String SQLParameter)
   => SQLQuery params
   -> { | params }
-  -> Om.Om { postgres :: PG.Connection | r } err Int
+  -> Om.Om { postgresConnection :: PG.Connection | r } err Int
 executeMutation sqlQuery params = do
-  { postgres } <- Om.ask
-  liftAff $ TypedQuery.executeMutation @params sqlQuery params postgres
+  { postgresConnection } <- Om.ask
+  liftAff $ TypedQuery.executeMutation @params sqlQuery params postgresConnection
 
 -- | Execute raw query (no parsing) in Om context
 executeSqlRaw
@@ -67,7 +67,7 @@ executeSqlRaw
    . HFoldlWithIndex TurnIntoSQLParam (Map String SQLParameter) { | params } (Map String SQLParameter)
   => SQLQuery params
   -> { | params }
-  -> Om.Om { postgres :: PG.Connection | r } err PG.QueryResult
+  -> Om.Om { postgresConnection :: PG.Connection | r } err PG.QueryResult
 executeSqlRaw sqlQuery params = do
-  { postgres } <- Om.ask
-  liftAff $ TypedQuery.executeSqlRaw @params sqlQuery params postgres
+  { postgresConnection } <- Om.ask
+  liftAff $ TypedQuery.executeSqlRaw @params sqlQuery params postgresConnection
