@@ -85,9 +85,9 @@ withUsersTable test = do
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 spec :: Spec Unit
-spec = describe "Schema Q" do
+spec = describe "Query builder" do
 
-  it "select with where" $ withUsersTable \conn -> do
+  it "selects columns with a WHERE clause" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     rows <- conn # exec do Q.run { role: "admin" } (from usersTable # select @"name, email" # where_ @"role = $role")
@@ -98,7 +98,7 @@ spec = describe "Schema Q" do
         Nothing -> { name: "", email: "" }
     r.name `shouldEqual` "Alice"
 
-  it "order by and limit" $ withUsersTable \conn -> do
+  it "orders and limits results" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "user" }
@@ -106,27 +106,27 @@ spec = describe "Schema Q" do
     Array.length rows `shouldEqual` 2
     (map _.name rows) `shouldEqual` [ "Alice", "Bob" ]
 
-  it "group by" $ withUsersTable \conn -> do
+  it "groups results" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "user" }
     rows <- conn # exec do Q.run {} (from usersTable # select @"role" # groupBy @"role" # orderBy @"role")
     (map _.role rows) `shouldEqual` [ "admin", "user" ]
 
-  it "between in where" $ withUsersTable \conn -> do
+  it "filters with a BETWEEN range" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "mod" }
     rows <- conn # exec do Q.run { lo: 2, hi: 3 } (from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id")
     (map _.name rows) `shouldEqual` [ "Bob", "Carol" ]
 
-  it "insert with returning" $ withUsersTable \conn -> do
+  it "inserts a row and returns specific columns" $ withUsersTable \conn -> do
     row <- conn # exec do Q.runOne {} (from usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"id, name")
     r <- shouldBeJust row
     r.name `shouldEqual` "Alice"
     (r.id > 0) `shouldEqual` true
 
-  it "delete with returning" $ withUsersTable \conn -> do
+  it "deletes with a condition and returns the deleted rows" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     rows <- conn # exec do Q.run { role: "admin" } (from usersTable # delete # where_ @"role = $role" # returningAll)
@@ -137,7 +137,7 @@ spec = describe "Schema Q" do
         Nothing -> { id: 0, name: "", email: "", active: false, role: "" }
     r.name `shouldEqual` "Alice"
 
-  it "union" $ withUsersTable \conn -> do
+  it "combines two queries with UNION" $ withUsersTable \conn -> do
     _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
     _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
     _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "mod" }

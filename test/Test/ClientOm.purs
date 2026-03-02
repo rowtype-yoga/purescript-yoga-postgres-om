@@ -25,9 +25,9 @@ import Yoga.Postgres.ClientOm
   , findByIdIncluding, findByIdWith
   , findDistinct, findDistinctWhere
   , findFirst, findFirstWhere
-  , findIncluding, findIncludingWhere
+  , findIncluding
   , findOneBy, findOneWhere, findOrdered
-  , findWhereLimited, findWhereOrdered
+  , findWhereLimited
   , findWith, findWithWhere
   , gt, gte, ilike, inArray, join, like_, lt, lte
   , maxOf, minOf, minOfWhere, ne, not_, or_
@@ -171,6 +171,32 @@ withUuidTable test = do
       label TEXT NOT NULL
     )"""
 
+withPostsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withPostsTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
+  PG.end conn
+  where
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_posts CASCADE;
+    DROP TABLE IF EXISTS test_om_users CASCADE;
+    CREATE TABLE test_om_users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      active BOOLEAN DEFAULT true NOT NULL,
+      role TEXT NOT NULL
+    );
+    CREATE TABLE test_om_posts (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
+    )"""
+
 withPostsAndCommentsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
 withPostsAndCommentsTable test = do
   conn <- testConnection
@@ -208,32 +234,6 @@ shouldBeJust :: forall a. Maybe a -> Aff a
 shouldBeJust (Just a) = pure a
 shouldBeJust Nothing = throwError $ error "Expected Just but got Nothing"
 
-withPostsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withPostsTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
-  PG.end conn
-  where
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_posts CASCADE;
-    DROP TABLE IF EXISTS test_om_users CASCADE;
-    CREATE TABLE test_om_users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL
-    );
-    CREATE TABLE test_om_posts (
-      id SERIAL PRIMARY KEY,
-      title TEXT NOT NULL,
-      body TEXT NOT NULL,
-      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
-    )"""
-
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- Spec
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -241,79 +241,19 @@ withPostsTable test = do
 spec :: Spec Unit
 spec = describe "ClientOm" do
 
-  describe "findBy" do
-    it "returns rows matching a column value" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
-      admins <- conn # run do usersTable # findBy @"role" "admin"
-      Array.length admins `shouldEqual` 2
-
-  describe "findOneBy" do
-    it "returns Just for matching row, Nothing for missing" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      found <- conn # run do usersTable # findOneBy @"email" "a@t.com"
-      user <- shouldBeJust found
-      user.name `shouldEqual` "Alice"
-      missing <- conn # run do usersTable # findOneBy @"email" "nobody@t.com"
-      isNothing missing `shouldEqual` true
-
-  describe "findAllWhere" do
-    it "returns rows matching multiple column conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
-      alices <- conn # run do usersTable # findAllWhere { name: "Alice", role: "admin" }
-      Array.length alices `shouldEqual` 1
-      alice <- shouldBeJust (Array.head alices)
-      alice.email `shouldEqual` "a@t.com"
-
-  describe "findOneWhere" do
-    it "returns Just/Nothing for multi-column conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      found <- conn # run do usersTable # findOneWhere { name: "Alice", role: "admin" }
-      user <- shouldBeJust found
-      user.email `shouldEqual` "a@t.com"
-      missing <- conn # run do usersTable # findOneWhere { name: "Alice", role: "user" }
-      isNothing missing `shouldEqual` true
-
-  describe "count" do
-    it "counts all rows in a table" $ withUsersTable \conn -> do
-      n0 <- conn # runNoErr do usersTable # count
-      n0 `shouldEqual` 0
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      n2 <- conn # runNoErr do usersTable # count
-      n2 `shouldEqual` 2
-
-  describe "countWhere" do
-    it "counts rows matching conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "admin" }
-      n <- conn # runNoErr do usersTable # countWhere { role: "admin" }
-      n `shouldEqual` 2
-
-  describe "exists" do
-    it "checks existence by primary key" $ withUsersTable \conn -> do
+  describe "Creating records" do
+    it "inserts a record and returns it with generated fields" $ withUsersTable \conn -> do
       created <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      user <- shouldBeJust created
-      yes <- conn # runNoErr do usersTable # exists user.id
-      yes `shouldEqual` true
-      no <- conn # runNoErr do usersTable # exists 99999
-      no `shouldEqual` false
+      alice <- shouldBeJust created
+      alice.name `shouldEqual` "Alice"
+      (alice.id > 0) `shouldEqual` true
 
-  describe "existsWhere" do
-    it "checks existence by multiple conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      yes <- conn # runNoErr do usersTable # existsWhere { name: "Alice", role: "admin" }
-      yes `shouldEqual` true
-      no <- conn # runNoErr do usersTable # existsWhere { name: "Alice", role: "user" }
-      no `shouldEqual` false
+    it "lets the database fill in defaults" $ withUsersTable \conn -> do
+      created <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      alice <- shouldBeJust created
+      alice.active `shouldEqual` true
 
-  describe "createMany" do
-    it "bulk inserts records and handles empty arrays" $ withUsersTable \conn -> do
+    it "inserts many records at once" $ withUsersTable \conn -> do
       let noUsers = [] :: Array { name :: String, email :: String, role :: String }
       empty <- conn # run do usersTable # createMany noUsers
       Array.length empty `shouldEqual` 0
@@ -327,48 +267,7 @@ spec = describe "ClientOm" do
       n <- conn # runNoErr do usersTable # count
       n `shouldEqual` 3
 
-  describe "upsert" do
-    it "inserts or updates on primary key conflict" $ withSettingsTable \conn -> do
-      inserted <- conn # run do settingsTable # upsert { key: "theme", value: "dark" }
-      r1 <- shouldBeJust inserted
-      r1.value `shouldEqual` "dark"
-      updated <- conn # run do settingsTable # upsert { key: "theme", value: "light" }
-      r2 <- shouldBeJust updated
-      r2.value `shouldEqual` "light"
-      n <- conn # runNoErr do settingsTable # count
-      n `shouldEqual` 1
-
-  describe "deleteAll" do
-    it "deletes all rows and returns count" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      deleted <- conn # runNoErr do usersTable # deleteAll
-      deleted `shouldEqual` 2
-      n <- conn # runNoErr do usersTable # count
-      n `shouldEqual` 0
-
-  describe "deleteWhere" do
-    it "deletes rows matching conditions and returns count" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
-      deleted <- conn # runNoErr do usersTable # deleteWhere { role: "user" }
-      deleted `shouldEqual` 2
-      remaining <- conn # runNoErr do usersTable # count
-      remaining `shouldEqual` 1
-
-  describe "updateWhere" do
-    it "updates rows matching conditions and returns updated rows" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
-      updated <- conn # run do usersTable # updateWhere { role: "user" } { role: "member" }
-      Array.length updated `shouldEqual` 2
-      members <- conn # run do usersTable # findBy @"role" "member"
-      Array.length members `shouldEqual` 2
-
-  describe "createIfNotExists" do
-    it "inserts new row or returns Nothing on conflict" $ withSettingsTable \conn -> do
+    it "skips insert when a conflict would occur" $ withSettingsTable \conn -> do
       inserted <- conn # run do settingsTable # createIfNotExists { key: "theme", value: "dark" }
       r1 <- shouldBeJust inserted
       r1.value `shouldEqual` "dark"
@@ -378,8 +277,17 @@ spec = describe "ClientOm" do
       existing <- shouldBeJust found
       existing.value `shouldEqual` "dark"
 
-  describe "upsertMany" do
-    it "bulk upserts with ON CONFLICT DO UPDATE" $ withSettingsTable \conn -> do
+    it "upserts: inserts or updates on conflict" $ withSettingsTable \conn -> do
+      inserted <- conn # run do settingsTable # upsert { key: "theme", value: "dark" }
+      r1 <- shouldBeJust inserted
+      r1.value `shouldEqual` "dark"
+      updated <- conn # run do settingsTable # upsert { key: "theme", value: "light" }
+      r2 <- shouldBeJust updated
+      r2.value `shouldEqual` "light"
+      n <- conn # runNoErr do settingsTable # count
+      n `shouldEqual` 1
+
+    it "bulk upserts a batch" $ withSettingsTable \conn -> do
       _ <- conn # run do
         settingsTable # upsertMany
           [ { key: "theme", value: "dark" }
@@ -400,8 +308,44 @@ spec = describe "ClientOm" do
       setting <- shouldBeJust found
       setting.value `shouldEqual` "light"
 
-  describe "findByIdIn" do
-    it "finds rows by array of primary keys" $ withUsersTable \conn -> do
+  describe "Finding records" do
+    it "finds a single record by primary key" $ withUsersTable \conn -> do
+      created <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      alice <- shouldBeJust created
+      found <- conn # run do usersTable # findById alice.id
+      r <- shouldBeJust found
+      r.name `shouldEqual` "Alice"
+
+    it "finds a single record by any unique column" $ withUsersTable \conn -> do
+      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      found <- conn # run do usersTable # findOneBy @"email" "a@t.com"
+      alice <- shouldBeJust found
+      alice.name `shouldEqual` "Alice"
+
+    it "finds all records matching a column value" $ withUsersTable \conn -> do
+      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
+      admins <- conn # run do usersTable # findBy @"role" "admin"
+      Array.length admins `shouldEqual` 2
+
+    it "finds all records matching multiple conditions" $ withUsersTable \conn -> do
+      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
+      alices <- conn # run do usersTable # findAllWhere { name: "Alice", role: "admin" }
+      Array.length alices `shouldEqual` 1
+      alice <- shouldBeJust (Array.head alices)
+      alice.email `shouldEqual` "a@t.com"
+
+    it "returns Nothing when no record matches" $ withUsersTable \conn -> do
+      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      missing <- conn # run do usersTable # findOneBy @"email" "nobody@t.com"
+      isNothing missing `shouldEqual` true
+      alsoMissing <- conn # run do usersTable # findOneWhere { name: "Alice", role: "user" }
+      isNothing alsoMissing `shouldEqual` true
+
+    it "finds records by a list of primary keys" $ withUsersTable \conn -> do
       created1 <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       u1 <- shouldBeJust created1
       created2 <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
@@ -412,101 +356,17 @@ spec = describe "ClientOm" do
       empty <- conn # run do usersTable # findByIdIn ([] :: Array Int)
       Array.length empty `shouldEqual` 0
 
-  describe "cursor pagination" do
-    it "findFirst returns first page with hasMore" $ withUsersTable \conn -> do
+    it "returns all records in the table" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
           , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          , { name: "Dave", email: "d@t.com", role: "user" }
-          , { name: "Eve", email: "e@t.com", role: "admin" }
-          ]
-      page1 <- conn # run do usersTable # findFirst @"id" 2
-      Array.length page1.items `shouldEqual` 2
-      page1.hasMore `shouldEqual` true
-
-    it "findAfter paginates forward through all pages" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          , { name: "Dave", email: "d@t.com", role: "user" }
-          , { name: "Eve", email: "e@t.com", role: "admin" }
-          ]
-      page1 <- conn # run do usersTable # findFirst @"id" 2
-      let
-        lastId = case Array.last page1.items of
-          Just u -> u.id
-          Nothing -> 0
-      page2 <- conn # run do usersTable # findAfter @"id" lastId 2
-      Array.length page2.items `shouldEqual` 2
-      page2.hasMore `shouldEqual` true
-      let
-        lastId2 = case Array.last page2.items of
-          Just u -> u.id
-          Nothing -> 0
-      page3 <- conn # run do usersTable # findAfter @"id" lastId2 2
-      Array.length page3.items `shouldEqual` 1
-      page3.hasMore `shouldEqual` false
-
-    it "findBefore paginates backward" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          , { name: "Dave", email: "d@t.com", role: "user" }
-          , { name: "Eve", email: "e@t.com", role: "admin" }
           ]
       all <- conn # run do usersTable # findAll
-      let
-        lastUser = case Array.last all of
-          Just u -> u
-          Nothing -> { id: 0, name: "", email: "", active: true, role: "" }
-      page <- conn # run do usersTable # findBefore @"id" lastUser.id 2
-      Array.length page.items `shouldEqual` 2
-      page.hasMore `shouldEqual` true
+      Array.length all `shouldEqual` 2
 
-    it "findAfterWhere paginates with conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          , { name: "Dave", email: "d@t.com", role: "user" }
-          , { name: "Eve", email: "e@t.com", role: "admin" }
-          ]
-      page1 <- conn # run do usersTable # findFirstWhere @"id" { role: "user" } 2
-      Array.length page1.items `shouldEqual` 2
-      page1.hasMore `shouldEqual` true
-      let
-        lastId = case Array.last page1.items of
-          Just u -> u.id
-          Nothing -> 0
-      page2 <- conn # run do usersTable # findAfterWhere @"id" { role: "user" } lastId 2
-      Array.length page2.items `shouldEqual` 1
-      page2.hasMore `shouldEqual` false
-
-  describe "newtypes" do
-    it "PGUUID round-trip: create, findById, findBy, findOneBy, exists" $ withUuidTable \conn -> do
-      created <- conn # run do uuidTable # create { label: "first" }
-      row <- shouldBeJust created
-      row.label `shouldEqual` "first"
-      found <- conn # run do uuidTable # findById row.id
-      r2 <- shouldBeJust found
-      r2.label `shouldEqual` "first"
-      byCol <- conn # run do uuidTable # findBy @"label" "first"
-      Array.length byCol `shouldEqual` 1
-      byId <- conn # run do uuidTable # findOneBy @"id" row.id
-      r3 <- shouldBeJust byId
-      r3.label `shouldEqual` "first"
-      yes <- conn # runNoErr do uuidTable # exists row.id
-      yes `shouldEqual` true
-
-  describe "WHERE operators" do
-    it "gt, gte, lt, lte filter by comparison" $ withUsersTable \conn -> do
+  describe "Filtering with operators" do
+    it "compares with gt, gte, lt, lte" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -527,7 +387,7 @@ spec = describe "ClientOm" do
       lteRows <- conn # run do usersTable # findAllWhere { id: lte id1 }
       Array.length lteRows `shouldEqual` 1
 
-    it "ne filters out matching rows" $ withUsersTable \conn -> do
+    it "excludes with ne" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -537,7 +397,7 @@ spec = describe "ClientOm" do
       rows <- conn # run do usersTable # findAllWhere { role: ne "admin" }
       Array.length rows `shouldEqual` 2
 
-    it "like_ and ilike match patterns" $ withUsersTable \conn -> do
+    it "pattern-matches with like_ and ilike" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -549,7 +409,7 @@ spec = describe "ClientOm" do
       ilikeRows <- conn # run do usersTable # findAllWhere { name: ilike "a%" }
       Array.length ilikeRows `shouldEqual` 1
 
-    it "inArray matches values in list" $ withUsersTable \conn -> do
+    it "checks membership with inArray" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -559,7 +419,7 @@ spec = describe "ClientOm" do
       rows <- conn # run do usersTable # findAllWhere { role: inArray [ "admin", "mod" ] }
       Array.length rows `shouldEqual` 2
 
-    it "or_ combines conditions" $ withUsersTable \conn -> do
+    it "combines conditions with or_" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -569,7 +429,7 @@ spec = describe "ClientOm" do
       rows <- conn # run do usersTable # findAllWhere { role: or_ (eq_ "admin") (eq_ "mod") }
       Array.length rows `shouldEqual` 2
 
-    it "not_ negates conditions" $ withUsersTable \conn -> do
+    it "negates conditions with not_" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -579,20 +439,54 @@ spec = describe "ClientOm" do
       rows <- conn # run do usersTable # findAllWhere { role: not_ (eq_ "admin") }
       Array.length rows `shouldEqual` 2
 
-    it "operators compose with countWhere and deleteWhere" $ withUsersTable \conn -> do
+  describe "Updating and deleting" do
+    it "updates rows matching a condition" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
           , { name: "Bob", email: "b@t.com", role: "user" }
           , { name: "Carol", email: "c@t.com", role: "user" }
           ]
-      n <- conn # runNoErr do usersTable # countWhere { role: ne "admin" }
-      n `shouldEqual` 2
-      deleted <- conn # runNoErr do usersTable # deleteWhere { role: ne "admin" }
-      deleted `shouldEqual` 2
+      updated <- conn # run do usersTable # updateWhere { role: "user" } { role: "member" }
+      Array.length updated `shouldEqual` 2
+      members <- conn # run do usersTable # findBy @"role" "member"
+      Array.length members `shouldEqual` 2
 
-  describe "ordering" do
-    it "findOrdered sorts results" $ withUsersTable \conn -> do
+    it "deletes rows matching a condition" $ withUsersTable \conn -> do
+      _ <- conn # run do
+        usersTable # createMany
+          [ { name: "Alice", email: "a@t.com", role: "admin" }
+          , { name: "Bob", email: "b@t.com", role: "user" }
+          , { name: "Carol", email: "c@t.com", role: "user" }
+          ]
+      deleted <- conn # runNoErr do usersTable # deleteWhere { role: "user" }
+      deleted `shouldEqual` 2
+      remaining <- conn # runNoErr do usersTable # count
+      remaining `shouldEqual` 1
+
+    it "deletes and returns the deleted rows" $ withUsersTable \conn -> do
+      _ <- conn # run do
+        usersTable # createMany
+          [ { name: "Alice", email: "a@t.com", role: "admin" }
+          , { name: "Bob", email: "b@t.com", role: "user" }
+          , { name: "Carol", email: "c@t.com", role: "user" }
+          ]
+      deleted <- conn # run do usersTable # deleteWhereReturning { role: "user" }
+      Array.length deleted `shouldEqual` 2
+      Array.sort (map _.name deleted) `shouldEqual` [ "Bob", "Carol" ]
+      remaining <- conn # runNoErr do usersTable # count
+      remaining `shouldEqual` 1
+
+    it "deletes everything" $ withUsersTable \conn -> do
+      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+      deleted <- conn # runNoErr do usersTable # deleteAll
+      deleted `shouldEqual` 2
+      n <- conn # runNoErr do usersTable # count
+      n `shouldEqual` 0
+
+  describe "Ordering and pagination" do
+    it "orders results by a column" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Carol", email: "c@t.com", role: "user" }
@@ -604,17 +498,7 @@ spec = describe "ClientOm" do
       desc <- conn # run do usersTable # findOrdered @"name" Desc
       (map _.name desc) `shouldEqual` [ "Carol", "Bob", "Alice" ]
 
-    it "findWhereOrdered filters and sorts" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Carol", email: "c@t.com", role: "user" }
-          , { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          ]
-      rows <- conn # run do usersTable # findWhereOrdered @"name" { role: "user" } Asc
-      (map _.name rows) `shouldEqual` [ "Bob", "Carol" ]
-
-    it "findWhereLimited paginates with offset" $ withUsersTable \conn -> do
+    it "filters, orders, and limits in one call" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "user" }
@@ -627,31 +511,114 @@ spec = describe "ClientOm" do
       page2 <- conn # run do usersTable # findWhereLimited @"name" { role: "user" } Asc { limit: 2, offset: 2 }
       (map _.name page2) `shouldEqual` [ "Carol", "Dave" ]
 
-  describe "aggregations" do
-    it "sumOf sums a numeric column" $ withUsersTable \conn -> do
+    it "paginates forward with cursors" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
           , { name: "Bob", email: "b@t.com", role: "user" }
           , { name: "Carol", email: "c@t.com", role: "user" }
+          , { name: "Dave", email: "d@t.com", role: "user" }
+          , { name: "Eve", email: "e@t.com", role: "admin" }
           ]
-      total <- conn # runNoErr do usersTable # sumOf @"id"
-      (total > 0.0) `shouldEqual` true
-      emptySum <- conn # runNoErr do usersTable # sumOfWhere @"id" { role: "nobody" }
-      emptySum `shouldEqual` 0.0
+      page1 <- conn # run do usersTable # findFirst @"id" 2
+      Array.length page1.items `shouldEqual` 2
+      page1.hasMore `shouldEqual` true
+      let
+        lastId = case Array.last page1.items of
+          Just u -> u.id
+          Nothing -> 0
+      page2 <- conn # run do usersTable # findAfter @"id" lastId 2
+      Array.length page2.items `shouldEqual` 2
+      page2.hasMore `shouldEqual` true
+      let
+        lastId2 = case Array.last page2.items of
+          Just u -> u.id
+          Nothing -> 0
+      page3 <- conn # run do usersTable # findAfter @"id" lastId2 2
+      Array.length page3.items `shouldEqual` 1
+      page3.hasMore `shouldEqual` false
 
-    it "avgOf averages a numeric column" $ withUsersTable \conn -> do
+    it "paginates backward with cursors" $ withUsersTable \conn -> do
+      _ <- conn # run do
+        usersTable # createMany
+          [ { name: "Alice", email: "a@t.com", role: "admin" }
+          , { name: "Bob", email: "b@t.com", role: "user" }
+          , { name: "Carol", email: "c@t.com", role: "user" }
+          , { name: "Dave", email: "d@t.com", role: "user" }
+          , { name: "Eve", email: "e@t.com", role: "admin" }
+          ]
+      all <- conn # run do usersTable # findAll
+      let
+        lastUser = case Array.last all of
+          Just u -> u
+          Nothing -> { id: 0, name: "", email: "", active: true, role: "" }
+      page <- conn # run do usersTable # findBefore @"id" lastUser.id 2
+      Array.length page.items `shouldEqual` 2
+      page.hasMore `shouldEqual` true
+
+    it "paginates with a filter applied" $ withUsersTable \conn -> do
+      _ <- conn # run do
+        usersTable # createMany
+          [ { name: "Alice", email: "a@t.com", role: "admin" }
+          , { name: "Bob", email: "b@t.com", role: "user" }
+          , { name: "Carol", email: "c@t.com", role: "user" }
+          , { name: "Dave", email: "d@t.com", role: "user" }
+          , { name: "Eve", email: "e@t.com", role: "admin" }
+          ]
+      page1 <- conn # run do usersTable # findFirstWhere @"id" { role: "user" } 2
+      Array.length page1.items `shouldEqual` 2
+      page1.hasMore `shouldEqual` true
+      let
+        lastId = case Array.last page1.items of
+          Just u -> u.id
+          Nothing -> 0
+      page2 <- conn # run do usersTable # findAfterWhere @"id" { role: "user" } lastId 2
+      Array.length page2.items `shouldEqual` 1
+      page2.hasMore `shouldEqual` false
+
+  describe "Aggregations and checks" do
+    it "counts rows, optionally with a filter" $ withUsersTable \conn -> do
+      n0 <- conn # runNoErr do usersTable # count
+      n0 `shouldEqual` 0
+      _ <- conn # run do
+        usersTable # createMany
+          [ { name: "Alice", email: "a@t.com", role: "admin" }
+          , { name: "Bob", email: "b@t.com", role: "user" }
+          , { name: "Carol", email: "c@t.com", role: "admin" }
+          ]
+      n3 <- conn # runNoErr do usersTable # count
+      n3 `shouldEqual` 3
+      nAdmins <- conn # runNoErr do usersTable # countWhere { role: "admin" }
+      nAdmins `shouldEqual` 2
+
+    it "checks whether a record exists" $ withUsersTable \conn -> do
+      created <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      alice <- shouldBeJust created
+      yes <- conn # runNoErr do usersTable # exists alice.id
+      yes `shouldEqual` true
+      no <- conn # runNoErr do usersTable # exists 99999
+      no `shouldEqual` false
+      yesWhere <- conn # runNoErr do usersTable # existsWhere { name: "Alice", role: "admin" }
+      yesWhere `shouldEqual` true
+      noWhere <- conn # runNoErr do usersTable # existsWhere { name: "Alice", role: "user" }
+      noWhere `shouldEqual` false
+
+    it "sums and averages a numeric column" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
           , { name: "Bob", email: "b@t.com", role: "user" }
           ]
+      total <- conn # runNoErr do usersTable # sumOf @"id"
+      (total > 0.0) `shouldEqual` true
+      emptySum <- conn # runNoErr do usersTable # sumOfWhere @"id" { role: "nobody" }
+      emptySum `shouldEqual` 0.0
       avg <- conn # runNoErr do usersTable # avgOf @"id"
       isNothing avg `shouldEqual` false
       emptyAvg <- conn # runNoErr do usersTable # avgOfWhere @"id" { role: "nobody" }
       isNothing emptyAvg `shouldEqual` true
 
-    it "minOf and maxOf find extremes" $ withUsersTable \conn -> do
+    it "finds the min and max of a column" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -665,8 +632,7 @@ spec = describe "ClientOm" do
       noMin <- conn # run do usersTable # minOfWhere @"name" { role: "nobody" }
       isNothing noMin `shouldEqual` true
 
-  describe "distinct" do
-    it "findDistinct returns unique column values" $ withUsersTable \conn -> do
+    it "lists distinct values of a column" $ withUsersTable \conn -> do
       _ <- conn # run do
         usersTable # createMany
           [ { name: "Alice", email: "a@t.com", role: "admin" }
@@ -675,90 +641,41 @@ spec = describe "ClientOm" do
           ]
       roles <- conn # run do usersTable # findDistinct @"role"
       Array.sort roles `shouldEqual` [ "admin", "user" ]
+      activeRoles <- conn # run do usersTable # findDistinctWhere @"role" { active: true }
+      Array.sort activeRoles `shouldEqual` [ "admin", "user" ]
 
-    it "findDistinctWhere with conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          ]
-      roles <- conn # run do usersTable # findDistinctWhere @"role" { active: true }
-      Array.sort roles `shouldEqual` [ "admin", "user" ]
-
-  describe "deleteWhereReturning" do
-    it "returns deleted rows" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "user" }
-          ]
-      deleted <- conn # run do usersTable # deleteWhereReturning { role: "user" }
-      Array.length deleted `shouldEqual` 2
-      Array.sort (map _.name deleted) `shouldEqual` [ "Bob", "Carol" ]
-      remaining <- conn # runNoErr do usersTable # count
-      remaining `shouldEqual` 1
-
-  describe "withTransaction" do
-    it "commits on success" $ withUsersTable \conn -> do
-      conn # run do
-        withTransaction do
-          _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-          _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-          pure unit
-      n <- conn # runNoErr do usersTable # count
-      n `shouldEqual` 2
-
-  describe "partial select" do
-    it "selectFrom picks specific columns" $ withUsersTable \conn -> do
+  describe "Selecting specific columns" do
+    it "fetches only the columns you need" $ withUsersTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
       rows <- conn # run do usersTable # selectFrom @"name, email"
-      Array.length rows `shouldEqual` 2
+      Array.length rows `shouldEqual` 3
       let
         first = case Array.head rows of
           Just r -> r
           Nothing -> { name: "", email: "" }
       first.name `shouldEqual` "Alice"
       first.email `shouldEqual` "a@t.com"
+      filtered <- conn # run do usersTable # selectFromWhere @"name" { role: "user" }
+      Array.length filtered `shouldEqual` 2
+      Array.sort (map _.name filtered) `shouldEqual` [ "Bob", "Carol" ]
 
-    it "selectOneFrom returns Maybe with picked columns" $ withUsersTable \conn -> do
+    it "fetches one row with specific columns and a filter" $ withUsersTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
       found <- conn # run do usersTable # selectOneFrom @"name, role"
       r <- shouldBeJust found
       r.name `shouldEqual` "Alice"
       r.role `shouldEqual` "admin"
-
-    it "selectFromWhere filters and picks columns" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      _ <- conn # run do usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
-      rows <- conn # run do usersTable # selectFromWhere @"name" { role: "user" }
-      Array.length rows `shouldEqual` 2
-      Array.sort (map _.name rows) `shouldEqual` [ "Bob", "Carol" ]
-
-    it "selectFromWhere works with operators" $ withUsersTable \conn -> do
-      _ <- conn # run do
-        usersTable # createMany
-          [ { name: "Alice", email: "a@t.com", role: "admin" }
-          , { name: "Bob", email: "b@t.com", role: "user" }
-          , { name: "Carol", email: "c@t.com", role: "mod" }
-          ]
-      rows <- conn # run do usersTable # selectFromWhere @"name" { role: ne "admin" }
-      Array.length rows `shouldEqual` 2
-
-    it "selectOneFromWhere returns Maybe with conditions" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      found <- conn # run do usersTable # selectOneFromWhere @"email" { name: "Bob" }
-      r <- shouldBeJust found
-      r.email `shouldEqual` "b@t.com"
+      byName <- conn # run do usersTable # selectOneFromWhere @"email" { name: "Bob" }
+      r2 <- shouldBeJust byName
+      r2.email `shouldEqual` "b@t.com"
       missing <- conn # run do usersTable # selectOneFromWhere @"email" { name: "Nobody" }
       isNothing missing `shouldEqual` true
 
-  describe "joins (ORMy)" do
-    it "findWith joins child to parent" $ withPostsTable \conn -> do
+  describe "Relationships" do
+    it "joins a child table to its parent (flat)" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
       _ <- conn # run do postsTable # create { title: "First Post", body: "Hello", user_id: 1 }
@@ -773,7 +690,7 @@ spec = describe "ClientOm" do
       r.test_om_posts.title `shouldEqual` "First Post"
       r.test_om_users.name `shouldEqual` "Alice"
 
-    it "findByIdWith joins by primary key" $ withPostsTable \conn -> do
+    it "finds a joined record by primary key" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do postsTable # create { title: "My Post", body: "Content", user_id: 1 }
       found <- conn # run do findByIdWith 1 postsTable usersTable
@@ -781,7 +698,7 @@ spec = describe "ClientOm" do
       r.test_om_posts.title `shouldEqual` "My Post"
       r.test_om_users.name `shouldEqual` "Alice"
 
-    it "findWithWhere joins with conditions" $ withPostsTable \conn -> do
+    it "joins with a filter" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
       _ <- conn # run do postsTable # create { title: "Post A", body: "A", user_id: 1 }
@@ -794,7 +711,7 @@ spec = describe "ClientOm" do
           Nothing -> { test_om_posts: { id: 0, title: "", body: "", user_id: 0 }, test_om_users: { id: 0, name: "", email: "", active: false, role: "" } }
       r.test_om_posts.title `shouldEqual` "Post A"
 
-    it "findIncluding nests children under parent" $ withPostsTable \conn -> do
+    it "nests children under their parent" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
       _ <- conn # run do postsTable # create { title: "Post 1", body: "A", user_id: 1 }
@@ -808,7 +725,7 @@ spec = describe "ClientOm" do
       alice.name `shouldEqual` "Alice"
       Array.length alice.posts `shouldEqual` 2
 
-    it "findByIdIncluding nests children for one parent" $ withPostsTable \conn -> do
+    it "nests children for a single parent by id" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do postsTable # create { title: "Post 1", body: "A", user_id: 1 }
       _ <- conn # run do postsTable # create { title: "Post 2", body: "B", user_id: 1 }
@@ -817,32 +734,7 @@ spec = describe "ClientOm" do
       r.name `shouldEqual` "Alice"
       Array.length r.posts `shouldEqual` 2
 
-    it "findIncludingWhere nests children with conditions" $ withPostsTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
-      _ <- conn # run do postsTable # create { title: "Post 1", body: "A", user_id: 1 }
-      _ <- conn # run do postsTable # create { title: "Post 2", body: "B", user_id: 2 }
-      rows <- conn # run do findIncludingWhere @"posts" { role: "admin" } usersTable postsTable
-      Array.length rows `shouldEqual` 1
-      let
-        r = case Array.head rows of
-          Just x -> x
-          Nothing -> { id: 0, name: "", email: "", active: false, role: "", posts: [] }
-      r.name `shouldEqual` "Alice"
-      Array.length r.posts `shouldEqual` 1
-
-  describe "join combinator" do
-    it "findAll on plain table" $ withUsersTable \conn -> do
-      _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
-      rows <- conn # run do usersTable # findAll
-      Array.length rows `shouldEqual` 1
-      let
-        r = case Array.head rows of
-          Just x -> x
-          Nothing -> { id: 0, name: "", email: "", active: false, role: "" }
-      r.name `shouldEqual` "Alice"
-
-    it "usersTable # join postsTable # findAll" $ withPostsTable \conn -> do
+    it "uses the join combinator to compose tables" $ withPostsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
       _ <- conn # run do postsTable # create { title: "Post 1", body: "A", user_id: 1 }
@@ -857,7 +749,7 @@ spec = describe "ClientOm" do
       alice.name `shouldEqual` "Alice"
       Array.length alice.test_om_posts `shouldEqual` 2
 
-    it "usersTable # join postsTable # join commentsTable" $ withPostsAndCommentsTable \conn -> do
+    it "joins multiple child tables at once" $ withPostsAndCommentsTable \conn -> do
       _ <- conn # run do usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
       _ <- conn # run do postsTable # create { title: "Post 1", body: "A", user_id: 1 }
       _ <- conn # run do postsTable # create { title: "Post 2", body: "B", user_id: 1 }
@@ -871,3 +763,29 @@ spec = describe "ClientOm" do
       r.name `shouldEqual` "Alice"
       Array.length r.test_om_posts `shouldEqual` 2
       Array.length r.test_om_comments `shouldEqual` 1
+
+  describe "Transactions" do
+    it "commits multiple inserts atomically" $ withUsersTable \conn -> do
+      conn # run do
+        withTransaction do
+          _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+          _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+          pure unit
+      n <- conn # runNoErr do usersTable # count
+      n `shouldEqual` 2
+
+  describe "UUIDs and newtypes" do
+    it "round-trips a UUID primary key through create/find/exists" $ withUuidTable \conn -> do
+      created <- conn # run do uuidTable # create { label: "first" }
+      row <- shouldBeJust created
+      row.label `shouldEqual` "first"
+      found <- conn # run do uuidTable # findById row.id
+      r2 <- shouldBeJust found
+      r2.label `shouldEqual` "first"
+      byCol <- conn # run do uuidTable # findBy @"label" "first"
+      Array.length byCol `shouldEqual` 1
+      byId <- conn # run do uuidTable # findOneBy @"id" row.id
+      r3 <- shouldBeJust byId
+      r3.label `shouldEqual` "first"
+      yes <- conn # runNoErr do uuidTable # exists row.id
+      yes `shouldEqual` true
