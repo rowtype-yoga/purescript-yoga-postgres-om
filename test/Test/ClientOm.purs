@@ -36,208 +36,6 @@ import Yoga.Postgres.ClientOm
   )
 import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, ForeignKey, References, PGUUID)
 
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
--- Test schemas
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-type UsersTable = Table "test_om_users"
-  ( id :: PrimaryKey (AutoIncrement Int)
-  , name :: String
-  , email :: Unique String
-  , active :: Default "true" Boolean
-  , role :: String
-  )
-
-usersTable :: Proxy UsersTable
-usersTable = Proxy
-
-type SettingsTable = Table "test_om_settings"
-  ( key :: PrimaryKey String
-  , value :: String
-  )
-
-settingsTable :: Proxy SettingsTable
-settingsTable = Proxy
-
-type UuidTable = Table "test_om_uuid_things"
-  ( id :: PGUUID # PrimaryKey # DefaultExpr "gen_random_uuid()"
-  , label :: String
-  )
-
-uuidTable :: Proxy UuidTable
-uuidTable = Proxy
-
-type PostsTable = Table "test_om_posts"
-  ( id :: PrimaryKey (AutoIncrement Int)
-  , title :: String
-  , body :: String
-  , user_id :: ForeignKey "test_om_users" References "id" Int
-  )
-
-postsTable :: Proxy PostsTable
-postsTable = Proxy
-
-type CommentsTable = Table "test_om_comments"
-  ( id :: PrimaryKey (AutoIncrement Int)
-  , text :: String
-  , user_id :: ForeignKey "test_om_users" References "id" Int
-  )
-
-commentsTable :: Proxy CommentsTable
-commentsTable = Proxy
-
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
--- Helpers
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-testConnection :: Aff PG.Connection
-testConnection =
-  PG.postgres
-    { host: PG.PostgresHost "localhost"
-    , port: PG.PostgresPort 5433
-    , database: PG.PostgresDatabase "test_playground"
-    , username: PG.PostgresUsername "postgres"
-    , password: PG.PostgresPassword "postgres"
-    } # liftEffect
-
-run
-  :: forall a
-   . Om.Om { postgresConnection :: PG.Connection } (parseError :: MultipleErrors) a
-  -> PG.Connection
-  -> Aff a
-run om conn = Om.runOm { postgresConnection: conn }
-  { exception: \e -> throwError e
-  , parseError: \errs -> throwError (error ("Parse error: " <> show errs))
-  }
-  om
-
-runNoErr
-  :: forall a
-   . Om.Om { postgresConnection :: PG.Connection } () a
-  -> PG.Connection
-  -> Aff a
-runNoErr om conn = Om.runOm { postgresConnection: conn }
-  { exception: \e -> throwError e }
-  om
-
-withUsersTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withUsersTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple dropDDL conn
-  PG.end conn
-  where
-  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE"
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_users CASCADE;
-    CREATE TABLE test_om_users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL
-    )"""
-
-withSettingsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withSettingsTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple dropDDL conn
-  PG.end conn
-  where
-  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_settings CASCADE"
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_settings CASCADE;
-    CREATE TABLE test_om_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )"""
-
-withUuidTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withUuidTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple dropDDL conn
-  PG.end conn
-  where
-  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_uuid_things CASCADE"
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_uuid_things CASCADE;
-    CREATE TABLE test_om_uuid_things (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      label TEXT NOT NULL
-    )"""
-
-withPostsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withPostsTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
-  PG.end conn
-  where
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_posts CASCADE;
-    DROP TABLE IF EXISTS test_om_users CASCADE;
-    CREATE TABLE test_om_users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL
-    );
-    CREATE TABLE test_om_posts (
-      id SERIAL PRIMARY KEY,
-      title TEXT NOT NULL,
-      body TEXT NOT NULL,
-      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
-    )"""
-
-withPostsAndCommentsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
-withPostsAndCommentsTable test = do
-  conn <- testConnection
-  _ <- PG.executeSimple createDDL conn
-  test conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_comments CASCADE") conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
-  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
-  PG.end conn
-  where
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_comments CASCADE;
-    DROP TABLE IF EXISTS test_om_posts CASCADE;
-    DROP TABLE IF EXISTS test_om_users CASCADE;
-    CREATE TABLE test_om_users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL
-    );
-    CREATE TABLE test_om_posts (
-      id SERIAL PRIMARY KEY,
-      title TEXT NOT NULL,
-      body TEXT NOT NULL,
-      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
-    );
-    CREATE TABLE test_om_comments (
-      id SERIAL PRIMARY KEY,
-      text TEXT NOT NULL,
-      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
-    )"""
-
-shouldBeJust :: forall a. Maybe a -> Aff a
-shouldBeJust (Just a) = pure a
-shouldBeJust Nothing = throwError $ error "Expected Just but got Nothing"
-
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
--- Spec
--- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
 spec :: Spec Unit
 spec = describe "ClientOm" do
 
@@ -789,3 +587,201 @@ spec = describe "ClientOm" do
       r3.label `shouldEqual` "first"
       yes <- conn # runNoErr do uuidTable # exists row.id
       yes `shouldEqual` true
+
+-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+-- Test schemas
+-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+type UsersTable = Table "test_om_users"
+  ( id :: PrimaryKey (AutoIncrement Int)
+  , name :: String
+  , email :: Unique String
+  , active :: Default "true" Boolean
+  , role :: String
+  )
+
+usersTable :: Proxy UsersTable
+usersTable = Proxy
+
+type SettingsTable = Table "test_om_settings"
+  ( key :: PrimaryKey String
+  , value :: String
+  )
+
+settingsTable :: Proxy SettingsTable
+settingsTable = Proxy
+
+type UuidTable = Table "test_om_uuid_things"
+  ( id :: PGUUID # PrimaryKey # DefaultExpr "gen_random_uuid()"
+  , label :: String
+  )
+
+uuidTable :: Proxy UuidTable
+uuidTable = Proxy
+
+type PostsTable = Table "test_om_posts"
+  ( id :: PrimaryKey (AutoIncrement Int)
+  , title :: String
+  , body :: String
+  , user_id :: ForeignKey "test_om_users" References "id" Int
+  )
+
+postsTable :: Proxy PostsTable
+postsTable = Proxy
+
+type CommentsTable = Table "test_om_comments"
+  ( id :: PrimaryKey (AutoIncrement Int)
+  , text :: String
+  , user_id :: ForeignKey "test_om_users" References "id" Int
+  )
+
+commentsTable :: Proxy CommentsTable
+commentsTable = Proxy
+
+-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+-- Helpers
+-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+testConnection :: Aff PG.Connection
+testConnection =
+  PG.postgres
+    { host: PG.PostgresHost "localhost"
+    , port: PG.PostgresPort 5433
+    , database: PG.PostgresDatabase "test_playground"
+    , username: PG.PostgresUsername "postgres"
+    , password: PG.PostgresPassword "postgres"
+    } # liftEffect
+
+run
+  :: forall a
+   . Om.Om { postgresConnection :: PG.Connection } (parseError :: MultipleErrors) a
+  -> PG.Connection
+  -> Aff a
+run om conn = Om.runOm { postgresConnection: conn }
+  { exception: \e -> throwError e
+  , parseError: \errs -> throwError (error ("Parse error: " <> show errs))
+  }
+  om
+
+runNoErr
+  :: forall a
+   . Om.Om { postgresConnection :: PG.Connection } () a
+  -> PG.Connection
+  -> Aff a
+runNoErr om conn = Om.runOm { postgresConnection: conn }
+  { exception: \e -> throwError e }
+  om
+
+withUsersTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withUsersTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple dropDDL conn
+  PG.end conn
+  where
+  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE"
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_users CASCADE;
+    CREATE TABLE test_om_users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      active BOOLEAN DEFAULT true NOT NULL,
+      role TEXT NOT NULL
+    )"""
+
+withSettingsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withSettingsTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple dropDDL conn
+  PG.end conn
+  where
+  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_settings CASCADE"
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_settings CASCADE;
+    CREATE TABLE test_om_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )"""
+
+withUuidTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withUuidTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple dropDDL conn
+  PG.end conn
+  where
+  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_uuid_things CASCADE"
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_uuid_things CASCADE;
+    CREATE TABLE test_om_uuid_things (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      label TEXT NOT NULL
+    )"""
+
+withPostsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withPostsTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
+  PG.end conn
+  where
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_posts CASCADE;
+    DROP TABLE IF EXISTS test_om_users CASCADE;
+    CREATE TABLE test_om_users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      active BOOLEAN DEFAULT true NOT NULL,
+      role TEXT NOT NULL
+    );
+    CREATE TABLE test_om_posts (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
+    )"""
+
+withPostsAndCommentsTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withPostsAndCommentsTable test = do
+  conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  test conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_comments CASCADE") conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_posts CASCADE") conn
+  _ <- PG.executeSimple (PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE") conn
+  PG.end conn
+  where
+  createDDL = PG.SQL
+    """DROP TABLE IF EXISTS test_om_comments CASCADE;
+    DROP TABLE IF EXISTS test_om_posts CASCADE;
+    DROP TABLE IF EXISTS test_om_users CASCADE;
+    CREATE TABLE test_om_users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      active BOOLEAN DEFAULT true NOT NULL,
+      role TEXT NOT NULL
+    );
+    CREATE TABLE test_om_posts (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
+    );
+    CREATE TABLE test_om_comments (
+      id SERIAL PRIMARY KEY,
+      text TEXT NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES test_om_users(id)
+    )"""
+
+shouldBeJust :: forall a. Maybe a -> Aff a
+shouldBeJust (Just a) = pure a
+shouldBeJust Nothing = throwError $ error "Expected Just but got Nothing"
