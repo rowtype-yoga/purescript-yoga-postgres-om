@@ -15,7 +15,25 @@ import Type.Function (type (#))
 import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
-import Yoga.Postgres.ClientOm hiding (run, runOne, runExec)
+import Yoga.Postgres.ClientOm
+  ( OrderDir(..), avgOf, avgOfWhere, count, countWhere
+  , create, createIfNotExists, createMany
+  , deleteAll, deleteWhere, deleteWhereReturning
+  , eq_, exists, existsWhere
+  , findAfter, findAfterWhere, findAll, findAllWhere
+  , findBefore, findBy, findById, findByIdIn
+  , findByIdIncluding, findByIdWith
+  , findDistinct, findDistinctWhere
+  , findFirst, findFirstWhere
+  , findIncluding, findIncludingWhere
+  , findOneBy, findOneWhere, findOrdered
+  , findWhereLimited, findWhereOrdered
+  , findWith, findWithWhere
+  , gt, gte, ilike, inArray, join, like_, lt, lte
+  , maxOf, minOf, minOfWhere, ne, not_, or_
+  , selectFrom, selectFromWhere, selectOneFrom, selectOneFromWhere
+  , sumOf, sumOfWhere, updateWhere, upsert, upsertMany, withTransaction
+  )
 import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, ForeignKey, References, PGUUID)
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
