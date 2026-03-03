@@ -83,6 +83,12 @@ spec = describe "Query builder" do
     r <- shouldBeJust row
     r `shouldEqual` { name: "Alicia", role: "mod" }
 
+  it "updates and returns the modified row" $ withUsersTable do
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    row <- update usersTable # set { role: "mod" } # where_ @"email = $email" # returning @"name, role" # runOne { email: "a@t.com" }
+    r <- shouldBeJust row
+    r `shouldEqual` { name: "Alice", role: "mod" }
+
   it "combines two queries with UNION" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
