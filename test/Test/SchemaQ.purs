@@ -14,7 +14,7 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, runExec)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -105,7 +105,8 @@ usersTable = Proxy
 type TestOm = Om.Om { postgresConnection :: PG.Connection } (parseError :: MultipleErrors) Unit
 
 shouldEqual :: forall m t. MonadEffect m => Show t => Eq t => t -> t -> m Unit
-shouldEqual v1 v2 = when (v1 /= v2) $ liftEffect $ Exception.throwException $ Exception.error $ show v1 <> " ≠ " <> show v2
+shouldEqual v1 v2 = liftEffect $ when (v1 /= v2) do
+  Exception.throwException $ Exception.error $ show v1 <> " ≠ " <> show v2
 
 shouldBeJust :: forall m a. MonadEffect m => Maybe a -> m a
 shouldBeJust (Just a) = pure a
@@ -134,14 +135,4 @@ withUsersTable test = do
   PG.end conn
   where
   dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE"
-  createDDL = PG.SQL
-    """DROP TABLE IF EXISTS test_om_users CASCADE;
-    CREATE TABLE test_om_users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
-      updated_at TIMESTAMPTZ DEFAULT now() NOT NULL
-    )"""
+  createDDL = PG.SQL ("DROP TABLE IF EXISTS test_om_users CASCADE; " <> createTableDDL @UsersTable)
