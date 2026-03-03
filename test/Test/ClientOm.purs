@@ -33,7 +33,7 @@ import Yoga.Postgres.ClientOm
   , selectFrom, selectFromWhere, selectOneFrom, selectOneFromWhere
   , sumOf, sumOfWhere, updateWhere, upsert, upsertMany, withTransaction
   )
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, ForeignKey, References, PGUUID)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, ForeignKey, References, PGUUID)
 
 spec :: Spec Unit
 spec = describe "ClientOm" do
@@ -588,7 +588,7 @@ settingsTable :: Proxy SettingsTable
 settingsTable = Proxy
 
 type UuidTable = Table "test_om_uuid_things"
-  ( id :: PGUUID # PrimaryKey # DefaultExpr "gen_random_uuid()"
+  ( id :: PGUUID # PrimaryKey # Default "gen_random_uuid()"
   , label :: String
   )
 

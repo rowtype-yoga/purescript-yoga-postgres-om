@@ -14,7 +14,7 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, runExec)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, TimestampTZ, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -68,7 +68,7 @@ spec = describe "Query builder" do
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
     rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: "admin" }
     Array.length rows `shouldEqual` 1
-    r <- shouldBeJust (Array.head rows)
+    r <- Array.head rows # shouldBeJust
     r.name `shouldEqual` "Alice"
 
   it "combines two queries with UNION" $ withUsersTable do
@@ -91,8 +91,8 @@ type UsersTable = Table "test_om_users"
   , email :: Unique String
   , active :: Default "true" Boolean
   , role :: String
-  , created_at :: DefaultExpr "now()" TimestampTZ
-  , updated_at :: DefaultExpr "now()" TimestampTZ
+  , created_at :: Default "now()" TimestampTZ
+  , updated_at :: Default "now()" TimestampTZ
   )
 
 usersTable :: Proxy UsersTable

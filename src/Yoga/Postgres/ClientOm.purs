@@ -30,7 +30,7 @@ import Yoga.Postgres.Schema
   , class FieldToPGValue, class InsertableColumnsRL, class RecordValuesRL
   , class RequiredColumnsRL, class SetClauseRL, class StripColumnsRL
   , class ValidateSetColumnsRL
-  , Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr
+  , Table, PrimaryKey, AutoIncrement, Unique, Default
   , ForeignKey, References, Nullable
   , columnCountRL, columnNamesRL, fieldToPGValue, recordValuesRL, setClauseRL
   , class ExtractWord, class SkipSpaces, class SplitOnDot
@@ -299,7 +299,6 @@ instance HasPrimaryKeyConstraint (PrimaryKey a) True
 else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (AutoIncrement a) result
 else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (Unique a) result
 else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (Default s a) result
-else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (DefaultExpr s a) result
 else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (ForeignKey t r c a) result
 else instance HasPrimaryKeyConstraint a result => HasPrimaryKeyConstraint (Nullable a) result
 else instance HasPrimaryKeyConstraint a False
