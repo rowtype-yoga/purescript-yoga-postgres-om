@@ -50,10 +50,8 @@ spec = describe "Query builder" do
     rows `shouldEqual` [ { name: "Bob" }, { name: "Carol" } ]
 
   it "inserts a row and returns specific columns" $ withUsersTable do
-    row <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"id, name" # runOne {}
-    r <- shouldBeJust row
-    r.name `shouldEqual` "Alice"
-    (r.id > 0) `shouldEqual` true
+    rows <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"name" # run {}
+    rows `shouldEqual` [ { name: "Alice" } ]
 
   it "inserts a row with default created_at and updated_at" $ withUsersTable do
     row <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"created_at, updated_at" # runOne {}
@@ -61,13 +59,10 @@ spec = describe "Query builder" do
     r.created_at `shouldEqual` r.updated_at
 
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
-    let insertUser u = into usersTable # insert u # exec {}
-    insertUser { name: "Alice", email: "a@t.com", role: "admin" }
-    insertUser { name: "Bob", email: "b@t.com", role: "user" }
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
     rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: "admin" }
-    Array.length rows `shouldEqual` 1
-    r <- Array.head rows # shouldBeJust
-    r.name `shouldEqual` "Alice"
+    rows `shouldEqual` [ { name: "Alice" } ]
 
   it "updates a row with SET and WHERE" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
@@ -79,15 +74,13 @@ spec = describe "Query builder" do
   it "updates multiple columns" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
     _ <- update usersTable # set { name: "Alicia", role: "mod" } # where_ @"email = $email" # exec { email: "a@t.com" }
-    row <- from usersTable # select @"name, role" # runOne {}
-    r <- shouldBeJust row
-    r `shouldEqual` { name: "Alicia", role: "mod" }
+    rows <- from usersTable # select @"name, role" # run {}
+    rows `shouldEqual` [ { name: "Alicia", role: "mod" } ]
 
   it "updates and returns the modified row" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
-    row <- update usersTable # set { role: "mod" } # where_ @"email = $email" # returning @"name, role" # runOne { email: "a@t.com" }
-    r <- shouldBeJust row
-    r `shouldEqual` { name: "Alice", role: "mod" }
+    rows <- update usersTable # set { role: "mod" } # where_ @"email = $email" # returning @"name, role" # run { email: "a@t.com" }
+    rows `shouldEqual` [ { name: "Alice", role: "mod" } ]
 
   it "combines two queries with UNION" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
