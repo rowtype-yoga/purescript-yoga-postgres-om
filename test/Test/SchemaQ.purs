@@ -14,7 +14,7 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, exec)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, select, where_, orderBy, limit, groupBy, insert, set, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -61,12 +61,27 @@ spec = describe "Query builder" do
     r.created_at `shouldEqual` r.updated_at
 
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    let insertUser u = into usersTable # insert u # exec {}
+    insertUser { name: "Alice", email: "a@t.com", role: "admin" }
+    insertUser { name: "Bob", email: "b@t.com", role: "user" }
     rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: "admin" }
     Array.length rows `shouldEqual` 1
     r <- Array.head rows # shouldBeJust
     r.name `shouldEqual` "Alice"
+
+  it "updates a row with SET and WHERE" $ withUsersTable do
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    _ <- from usersTable # set { role: "mod" } # where_ @"name = $name" # exec { name: "Bob" }
+    rows <- from usersTable # select @"name, role" # orderBy @"name" # run {}
+    rows `shouldEqual` [ { name: "Alice", role: "admin" }, { name: "Bob", role: "mod" } ]
+
+  it "updates multiple columns" $ withUsersTable do
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- from usersTable # set { name: "Alicia", role: "mod" } # where_ @"email = $email" # exec { email: "a@t.com" }
+    row <- from usersTable # select @"name, role" # runOne {}
+    r <- shouldBeJust row
+    r `shouldEqual` { name: "Alicia", role: "mod" }
 
   it "combines two queries with UNION" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
