@@ -66,14 +66,25 @@ runOne params q = do
   { postgresConnection } <- Om.ask
   Schema.runQueryOne postgresConnection params q # liftAff
 
-runExec
+exec
+  :: forall tables params paramsRL stage r err
+   . RowToList params paramsRL
+  => Schema.ParamsToArray paramsRL params
+  => { | params }
+  -> Schema.Q tables () params stage
+  -> Om.Om { postgresConnection :: PG.Connection | r } err Unit
+exec params q = do
+  { postgresConnection } <- Om.ask
+  Schema.runExecute postgresConnection params q # liftAff # void
+
+execCount
   :: forall tables params paramsRL stage r err
    . RowToList params paramsRL
   => Schema.ParamsToArray paramsRL params
   => { | params }
   -> Schema.Q tables () params stage
   -> Om.Om { postgresConnection :: PG.Connection | r } err Int
-runExec params q = do
+execCount params q = do
   { postgresConnection } <- Om.ask
   Schema.runExecute postgresConnection params q # liftAff
 

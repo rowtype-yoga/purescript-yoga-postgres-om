@@ -13,42 +13,39 @@ import Test.Spec (Spec, describe, it)
 import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
-import Yoga.Postgres.ClientOm (run, runOne, runExec)
+import Yoga.Postgres.ClientOm (run, runOne, exec)
 import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
 
   it "selects columns with a WHERE clause" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    rows <- from usersTable # select @"name, email" # where_ @"role = $role" # run { role: "admin" }
-    Array.length rows `shouldEqual` 1
-    let
-      r = case Array.head rows of
-        Just x -> x
-        Nothing -> { name: "", email: "" }
-    r.name `shouldEqual` "Alice"
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    rows <- from usersTable
+      # select @"name, email"
+      # where_ @"role = $role"
+      # run { role: "admin" }
+    rows `shouldEqual` [ { name: "Alice", email: "a@t.com" } ]
 
   it "orders and limits results" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "user" } # runExec {}
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "user" } # exec {}
     rows <- from usersTable # select @"name" # orderBy @"name" # limit @"2" # run {}
-    Array.length rows `shouldEqual` 2
-    (map _.name rows) `shouldEqual` [ "Alice", "Bob" ]
+    rows `shouldEqual` [ { name: "Alice" }, { name: "Bob" } ]
 
   it "groups results" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "user" } # runExec {}
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "user" } # exec {}
     rows <- from usersTable # select @"role" # groupBy @"role" # orderBy @"role" # run {}
-    (rows <#> _.role) `shouldEqual` [ "admin", "user" ]
+    rows `shouldEqual` [ { role: "admin" }, { role: "user" } ]
 
   it "filters with a BETWEEN range" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # runExec {}
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # exec {}
     rows <- from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
     rows `shouldEqual` [ { name: "Bob" }, { name: "Carol" } ]
 
@@ -64,17 +61,17 @@ spec = describe "Query builder" do
     r.created_at `shouldEqual` r.updated_at
 
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
     rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: "admin" }
     Array.length rows `shouldEqual` 1
     r <- Array.head rows # shouldBeJust
     r.name `shouldEqual` "Alice"
 
   it "combines two queries with UNION" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
-    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # runExec {}
+    _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # exec {}
     rows <-
       from usersTable # select @"name" # where_ @"role = $a"
         # union (from usersTable # select @"name" # where_ @"role = $b")
@@ -134,5 +131,6 @@ withUsersTable test = do
   _ <- PG.executeSimple dropDDL conn
   PG.end conn
   where
-  dropDDL = PG.SQL "DROP TABLE IF EXISTS test_om_users CASCADE"
-  createDDL = PG.SQL ("DROP TABLE IF EXISTS test_om_users CASCADE; " <> createTableDDL @UsersTable)
+  dropStr = "DROP TABLE IF EXISTS test_om_users CASCADE"
+  dropDDL = PG.SQL dropStr
+  createDDL = PG.SQL (dropStr <> "; " <> createTableDDL @UsersTable)
