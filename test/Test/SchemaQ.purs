@@ -3,16 +3,17 @@ module Test.SchemaQ where
 import Prelude
 
 import Control.Monad.Error.Class (throwError)
+import Control.Monad.Except (throwError) as Except
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype)
 import Effect.Aff (Aff)
 import Effect.Class (class MonadEffect, liftEffect)
 import Effect.Exception as Exception
-import Foreign (MultipleErrors)
+import Foreign (ForeignError(..), MultipleErrors)
 import Test.Spec (Spec, describe, it)
 import Type.Proxy (Proxy(..))
-import Yoga.JSON (class ReadForeign, class WriteForeign)
+import Yoga.JSON (class ReadForeign, class WriteForeign, readImpl, writeImpl)
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, exec)
@@ -22,79 +23,79 @@ spec :: Spec Unit
 spec = describe "Query builder" do
 
   it "selects columns with a WHERE clause" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
     rows <- from usersTable
       # select @"name, email"
       # where_ @"role = $role"
-      # run { role: admin }
+      # run { role: Admin }
     rows `shouldEqual` [ { name: "Alice", email: Email "a@t.com" } ]
 
   it "orders and limits results" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: user } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: User } # exec {}
     rows <- from usersTable # select @"name" # orderBy @"name" # limit @"2" # run {}
     rows `shouldEqual` [ { name: "Alice" }, { name: "Bob" } ]
 
   it "groups results" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: user } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: User } # exec {}
     rows <- from usersTable # select @"role" # groupBy @"role" # orderBy @"role" # run {}
-    rows `shouldEqual` [ { role: admin }, { role: user } ]
+    rows `shouldEqual` [ { role: Admin }, { role: User } ]
 
   it "filters with a BETWEEN range" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: mod } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: Mod } # exec {}
     rows <- from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
     rows `shouldEqual` [ { name: "Bob" }, { name: "Carol" } ]
 
   it "inserts a row and returns specific columns" $ withUsersTable do
-    rows <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # returning @"name" # run {}
+    rows <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # returning @"name" # run {}
     rows `shouldEqual` [ { name: "Alice" } ]
 
   it "inserts a row with default created_at and updated_at" $ withUsersTable do
-    row <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # returning @"created_at, updated_at" # runOne {}
+    row <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # returning @"created_at, updated_at" # runOne {}
     r <- shouldBeJust row
     r.created_at `shouldEqual` r.updated_at
 
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: admin }
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: Admin }
     rows `shouldEqual` [ { name: "Alice" } ]
 
   it "updates a row with SET and WHERE" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    _ <- update usersTable # set { role: mod } # where_ @"name = $name" # exec { name: "Bob" }
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    _ <- update usersTable # set { role: Mod } # where_ @"name = $name" # exec { name: "Bob" }
     rows <- from usersTable # select @"name, role" # orderBy @"name" # run {}
-    rows `shouldEqual` [ { name: "Alice", role: admin }, { name: "Bob", role: mod } ]
+    rows `shouldEqual` [ { name: "Alice", role: Admin }, { name: "Bob", role: Mod } ]
 
   it "updates multiple columns" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- update usersTable # set { name: "Alicia", role: mod } # where_ @"email = $email" # exec { email: Email "a@t.com" }
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- update usersTable # set { name: "Alicia", role: Mod } # where_ @"email = $email" # exec { email: Email "a@t.com" }
     rows <- from usersTable # select @"name, role" # run {}
-    rows `shouldEqual` [ { name: "Alicia", role: mod } ]
+    rows `shouldEqual` [ { name: "Alicia", role: Mod } ]
 
   it "updates and returns the modified row" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
     rows <- update usersTable
-      # set { role: mod }
+      # set { role: Mod }
       # where_ @"email = $email"
       # returning @"name, role"
       # run { email: Email "a@t.com" }
-    rows `shouldEqual` [ { name: "Alice", role: mod } ]
+    rows `shouldEqual` [ { name: "Alice", role: Mod } ]
 
   it "combines two queries with UNION" $ withUsersTable do
-    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: admin } # exec {}
-    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: user } # exec {}
-    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: mod } # exec {}
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    _ <- into usersTable # insert { name: "Carol", email: Email "c@t.com", role: Mod } # exec {}
     rows <- from usersTable # select @"name" # where_ @"role = $a"
       # union (from usersTable # select @"name" # where_ @"role = $b")
-      # run { a: admin, b: mod }
+      # run { a: Admin, b: Mod }
     Array.sort (rows <#> _.name) `shouldEqual` [ "Alice", "Carol" ]
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -110,29 +111,38 @@ derive newtype instance Show Email
 derive newtype instance ReadForeign Email
 derive newtype instance WriteForeign Email
 
-newtype Role = Role String
+data Role = Admin | User | Mod
 
-derive instance Newtype Role _
 derive instance Eq Role
 derive instance Ord Role
-derive newtype instance Show Role
-derive newtype instance ReadForeign Role
-derive newtype instance WriteForeign Role
 
-admin :: Role
-admin = Role "admin"
+instance Show Role where
+  show = roleToString
 
-user :: Role
-user = Role "user"
+instance WriteForeign Role where
+  writeImpl = roleToString >>> writeImpl
 
-mod :: Role
-mod = Role "mod"
+instance ReadForeign Role where
+  readImpl f = do
+    s :: String <- readImpl f
+    case s of
+      "admin" -> pure Admin
+      "user" -> pure User
+      "mod" -> pure Mod
+      _ -> Except.throwError $ pure $ ForeignError $ "Unknown role: " <> s
+
+roleToString :: Role -> String
+roleToString = case _ of
+  Admin -> "admin"
+  User -> "user"
+  Mod -> "mod"
 
 instance PGTypeName Email where
   pgTypeName _ = "TEXT"
 
 instance PGTypeName Role where
   pgTypeName _ = "TEXT"
+
 
 type UsersTable = Table "test_om_users"
   ( id :: PrimaryKey (AutoIncrement Int)
