@@ -14,8 +14,7 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, runExec)
-import Data.DateTime (DateTime)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, TimestampTZ, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -62,7 +61,7 @@ spec = describe "Query builder" do
   it "inserts a row with default created_at and updated_at" $ withUsersTable do
     row <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"created_at, updated_at" # runOne {}
     r <- shouldBeJust row
-    r.created_at `shouldEqual` (r.updated_at :: DateTime)
+    r.created_at `shouldEqual` r.updated_at
 
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
@@ -92,8 +91,8 @@ type UsersTable = Table "test_om_users"
   , email :: Unique String
   , active :: Default "true" Boolean
   , role :: String
-  , created_at :: DefaultExpr "now()" DateTime
-  , updated_at :: DefaultExpr "now()" DateTime
+  , created_at :: DefaultExpr "now()" TimestampTZ
+  , updated_at :: DefaultExpr "now()" TimestampTZ
   )
 
 usersTable :: Proxy UsersTable
