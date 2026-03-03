@@ -6,24 +6,23 @@ import Control.Monad.Error.Class (throwError)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import Effect.Aff (Aff)
-import Effect.Class (liftEffect)
-import Effect.Exception (error)
+import Effect.Class (class MonadEffect, liftEffect)
+import Effect.Exception as Exception
 import Foreign (MultipleErrors)
 import Test.Spec (Spec, describe, it)
-import Test.Spec.Assertions (shouldEqual)
 import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
-import Yoga.Postgres.ClientOm (run, runOne, create) as Q
+import Yoga.Postgres.ClientOm (run, runOne, create)
 import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, from, select, where_, orderBy, limit, groupBy, insert, delete, returning, returningAll, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
 
-  it "selects columns with a WHERE clause" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    rows <- conn # exec do Q.run { role: "admin" } (from usersTable # select @"name, email" # where_ @"role = $role")
+  it "selects columns with a WHERE clause" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    rows <- from usersTable # select @"name, email" # where_ @"role = $role" # run { role: "admin" }
     Array.length rows `shouldEqual` 1
     let
       r = case Array.head rows of
@@ -31,38 +30,38 @@ spec = describe "Query builder" do
         Nothing -> { name: "", email: "" }
     r.name `shouldEqual` "Alice"
 
-  it "orders and limits results" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "user" }
-    rows <- conn # exec do Q.run {} (from usersTable # select @"name" # orderBy @"name" # limit @"2")
+  it "orders and limits results" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    _ <- usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
+    rows <- from usersTable # select @"name" # orderBy @"name" # limit @"2" # run {}
     Array.length rows `shouldEqual` 2
     (map _.name rows) `shouldEqual` [ "Alice", "Bob" ]
 
-  it "groups results" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "user" }
-    rows <- conn # exec do Q.run {} (from usersTable # select @"role" # groupBy @"role" # orderBy @"role")
+  it "groups results" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    _ <- usersTable # create { name: "Carol", email: "c@t.com", role: "user" }
+    rows <- from usersTable # select @"role" # groupBy @"role" # orderBy @"role" # run {}
     (map _.role rows) `shouldEqual` [ "admin", "user" ]
 
-  it "filters with a BETWEEN range" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "mod" }
-    rows <- conn # exec do Q.run { lo: 2, hi: 3 } (from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id")
+  it "filters with a BETWEEN range" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    _ <- usersTable # create { name: "Carol", email: "c@t.com", role: "mod" }
+    rows <- from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
     (map _.name rows) `shouldEqual` [ "Bob", "Carol" ]
 
-  it "inserts a row and returns specific columns" $ withUsersTable \conn -> do
-    row <- conn # exec do Q.runOne {} (from usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"id, name")
+  it "inserts a row and returns specific columns" $ withUsersTable do
+    row <- from usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"id, name" # runOne {}
     r <- shouldBeJust row
     r.name `shouldEqual` "Alice"
     (r.id > 0) `shouldEqual` true
 
-  it "deletes with a condition and returns the deleted rows" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    rows <- conn # exec do Q.run { role: "admin" } (from usersTable # delete # where_ @"role = $role" # returningAll)
+  it "deletes with a condition and returns the deleted rows" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    rows <- from usersTable # delete # where_ @"role = $role" # returningAll # run { role: "admin" }
     Array.length rows `shouldEqual` 1
     let
       r = case Array.head rows of
@@ -70,16 +69,15 @@ spec = describe "Query builder" do
         Nothing -> { id: 0, name: "", email: "", active: false, role: "" }
     r.name `shouldEqual` "Alice"
 
-  it "combines two queries with UNION" $ withUsersTable \conn -> do
-    _ <- conn # exec do usersTable # Q.create { name: "Alice", email: "a@t.com", role: "admin" }
-    _ <- conn # exec do usersTable # Q.create { name: "Bob", email: "b@t.com", role: "user" }
-    _ <- conn # exec do usersTable # Q.create { name: "Carol", email: "c@t.com", role: "mod" }
-    rows <- conn # exec do
-      Q.run { a: "admin", b: "mod" }
-        ( (from usersTable # select @"name" # where_ @"role = $a")
-            `union`
-              (from usersTable # select @"name" # where_ @"role = $b")
-        )
+  it "combines two queries with UNION" $ withUsersTable do
+    _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
+    _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
+    _ <- usersTable # create { name: "Carol", email: "c@t.com", role: "mod" }
+    rows <-
+      ( (from usersTable # select @"name" # where_ @"role = $a")
+          `union`
+            (from usersTable # select @"name" # where_ @"role = $b")
+      ) # run { a: "admin", b: "mod" }
     Array.sort (map _.name rows) `shouldEqual` [ "Alice", "Carol" ]
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -101,6 +99,15 @@ usersTable = Proxy
 -- Helpers
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+type TestOm = Om.Om { postgresConnection :: PG.Connection } (parseError :: MultipleErrors) Unit
+
+shouldEqual :: forall m t. MonadEffect m => Show t => Eq t => t -> t -> m Unit
+shouldEqual v1 v2 = when (v1 /= v2) $ liftEffect $ Exception.throwException $ Exception.error $ show v1 <> " ≠ " <> show v2
+
+shouldBeJust :: forall m a. MonadEffect m => Maybe a -> m a
+shouldBeJust (Just a) = pure a
+shouldBeJust Nothing = liftEffect $ Exception.throwException $ Exception.error "Expected Just but got Nothing"
+
 testConnection :: Aff PG.Connection
 testConnection =
   PG.postgres
@@ -111,26 +118,15 @@ testConnection =
     , password: PG.PostgresPassword "postgres"
     } # liftEffect
 
-exec
-  :: forall a
-   . Om.Om { postgresConnection :: PG.Connection } (parseError :: MultipleErrors) a
-  -> PG.Connection
-  -> Aff a
-exec om conn = Om.runOm { postgresConnection: conn }
-  { exception: \e -> throwError e
-  , parseError: \errs -> throwError (error ("Parse error: " <> show errs))
-  }
-  om
-
-shouldBeJust :: forall a. Maybe a -> Aff a
-shouldBeJust (Just a) = pure a
-shouldBeJust Nothing = throwError $ error "Expected Just but got Nothing"
-
-withUsersTable :: (PG.Connection -> Aff Unit) -> Aff Unit
+withUsersTable :: TestOm -> Aff Unit
 withUsersTable test = do
   conn <- testConnection
   _ <- PG.executeSimple createDDL conn
-  test conn
+  Om.runOm { postgresConnection: conn }
+    { exception: \e -> throwError e
+    , parseError: \errs -> throwError (Exception.error ("Parse error: " <> show errs))
+    }
+    test
   _ <- PG.executeSimple dropDDL conn
   PG.end conn
   where
