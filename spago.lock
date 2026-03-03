@@ -54,16 +54,16 @@
               "unsafe-coerce": ">=6.0.0 <7.0.0"
             },
             {
-              "yoga-json": ">=5.2.0 <6.0.0"
+              "yoga-json": ">=5.2.1 <6.0.0"
             },
             {
-              "yoga-om": ">=1.4.0 <2.0.0"
+              "yoga-om": ">=1.5.2 <2.0.0"
             },
             {
-              "yoga-om-layer": ">=1.1.1 <2.0.0"
+              "yoga-om-layer": ">=1.2.2 <2.0.0"
             },
             {
-              "yoga-postgres": ">=0.2.0 <0.3.0"
+              "yoga-postgres": "*"
             },
             {
               "yoga-sql-types": ">=0.1.0 <0.2.0"
@@ -85,7 +85,11 @@
         }
       }
     },
-    "extra_packages": {}
+    "extra_packages": {
+      "yoga-postgres": {
+        "path": "../purescript-yoga-postgres"
+      }
+    }
   },
   "packages": {
     "aff": {
@@ -1010,8 +1014,8 @@
     },
     "yoga-json": {
       "type": "registry",
-      "version": "5.2.0",
-      "integrity": "sha256-M+kkz6E1Gf+C4bKnhqoBFIoVcc74loi3rLULePbB204=",
+      "version": "5.2.1",
+      "integrity": "sha256-12I7qIf27oKV/D/YRcHtGpN8n7GQ0Bm3uzvI4ZjOQrs=",
       "dependencies": [
         "arrays",
         "bifunctors",
@@ -1049,8 +1053,8 @@
     },
     "yoga-om": {
       "type": "registry",
-      "version": "1.4.0",
-      "integrity": "sha256-gTpW2XABBZbD3FtDR4gX1ktB1EtQUibIvGUuOhUuXRU=",
+      "version": "1.5.2",
+      "integrity": "sha256-2ys14BF6NPgzFDFUIFk0EDxmqkA8+yghIA9TXHlOmE0=",
       "dependencies": [
         "aff",
         "aff-retry",
@@ -1062,6 +1066,7 @@
         "either",
         "exceptions",
         "functions",
+        "heterogeneous",
         "maybe",
         "newtype",
         "parallel",
@@ -1080,8 +1085,8 @@
     },
     "yoga-om-layer": {
       "type": "registry",
-      "version": "1.1.1",
-      "integrity": "sha256-9Hl4M0p/+6X98slJAv/Zg5oitWQBYb9ndD7rQlkfXTo=",
+      "version": "1.2.2",
+      "integrity": "sha256-Usw2ZysteSYNkEG3CDmVVXUk7cgr1mntkmhbR33nF6M=",
       "dependencies": [
         "aff",
         "aff-retry",
@@ -1099,15 +1104,15 @@
         "refs",
         "transformers",
         "type-equality",
+        "typelevel-prelude",
         "unsafe-coerce",
         "variant",
         "yoga-om"
       ]
     },
     "yoga-postgres": {
-      "type": "registry",
-      "version": "0.2.0",
-      "integrity": "sha256-63pzEyMW6OrvCiDYD/RTk+T0LBmsMDtgZWeLYefNH/c=",
+      "type": "local",
+      "path": "../purescript-yoga-postgres",
       "dependencies": [
         "aff",
         "arrays",
