@@ -18,7 +18,7 @@ import Yoga.JSON (class ReadForeign, class WriteForeign, readImpl, writeImpl)
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, exec)
-import Yoga.Postgres.Schema (class PGTypeName, AutoIncrement, Default, ForeignKey, PrimaryKey, References, Table, TimestampTZ, Unique, createTableDDL, delete, except_, from, groupBy, having, innerJoin, innerJoinAs, insert, intersect, into, leftJoin, leftJoinAs, limit, offset, onConflict, onConflictDoNothing, orderBy, returning, returningAll, select, set, union, unionAll, update, where_)
+import Yoga.Postgres.Schema (class PGTypeName, AutoIncrement, Default, ForeignKey, PrimaryKey, References, Table, TimestampTZ, Unique, WithCTEs, andCTE, cte, createTableDDL, delete, except_, from, fromCTE, groupBy, having, innerJoin, innerJoinAs, insert, intersect, into, leftJoin, leftJoinAs, limit, offset, onConflict, onConflictDoNothing, orderBy, returning, returningAll, select, set, union, unionAll, update, where_, with_)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -230,6 +230,37 @@ spec = describe "Query builder" do
       # select @"test_om_users.name, p.title"
       # run {}
     rows `shouldEqual` [ { name: "Alice", title: Nothing } ]
+
+  -- ── CTEs ────────────────────────────────────────────────────
+
+  it "selects from a CTE" $ withUsersTable do
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: User } # exec {}
+    let ctes = from usersTable # select @"name" # where_ @"role = $role" # cte @"active_users"
+    rows <- with_ ctes
+      (fromCTE @"active_users" ctes # select @"active_users.name")
+      # run { role: Admin }
+    rows `shouldEqual` [ { name: "Alice" } ]
+
+  it "CTE can be further filtered in the main query" $ withUsersTable do
+    _ <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # exec {}
+    _ <- into usersTable # insert { name: "Bob", email: Email "b@t.com", role: Admin } # exec {}
+    let ctes = from usersTable # select @"name" # where_ @"role = $role" # cte @"admins"
+    rows <- with_ ctes
+      (fromCTE @"admins" ctes # select @"admins.name" # where_ @"admins.name = $name")
+      # run { role: Admin, name: "Alice" }
+    rows `shouldEqual` [ { name: "Alice" } ]
+
+  it "two CTEs with andCTE" $ withUsersAndPostsTable do
+    alice <- into usersTable # insert { name: "Alice", email: Email "a@t.com", role: Admin } # returning @"id" # runOne {}
+    { id: aliceId } <- shouldBeJust alice
+    _ <- into postsTable # insert { user_id: aliceId, title: "Hello" } # exec {}
+    let adminsCTE = from usersTable # select @"name" # where_ @"role = $role" # cte @"admins"
+    let ctes = andCTE @"posts" (from postsTable # select @"title") adminsCTE
+    rows <- with_ ctes
+      (fromCTE @"admins" ctes # select @"admins.name")
+      # run { role: Admin }
+    rows `shouldEqual` [ { name: "Alice" } ]
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- Test schema
