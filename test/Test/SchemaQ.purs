@@ -14,7 +14,7 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, exec)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, select, where_, orderBy, limit, groupBy, insert, set, delete, returning, union)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, TimestampTZ, class CreateTableDDL, createTableDDL, from, into, update, select, where_, orderBy, limit, groupBy, insert, set, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -72,13 +72,13 @@ spec = describe "Query builder" do
   it "updates a row with SET and WHERE" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # exec {}
-    _ <- from usersTable # set { role: "mod" } # where_ @"name = $name" # exec { name: "Bob" }
+    _ <- update usersTable # set { role: "mod" } # where_ @"name = $name" # exec { name: "Bob" }
     rows <- from usersTable # select @"name, role" # orderBy @"name" # run {}
     rows `shouldEqual` [ { name: "Alice", role: "admin" }, { name: "Bob", role: "mod" } ]
 
   it "updates multiple columns" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # exec {}
-    _ <- from usersTable # set { name: "Alicia", role: "mod" } # where_ @"email = $email" # exec { email: "a@t.com" }
+    _ <- update usersTable # set { name: "Alicia", role: "mod" } # where_ @"email = $email" # exec { email: "a@t.com" }
     row <- from usersTable # select @"name, role" # runOne {}
     r <- shouldBeJust row
     r `shouldEqual` { name: "Alicia", role: "mod" }
