@@ -14,7 +14,8 @@ import Type.Proxy (Proxy(..))
 import Yoga.Om as Om
 import Yoga.Postgres as PG
 import Yoga.Postgres.ClientOm (run, runOne, runExec)
-import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, returningAll, union)
+import Data.DateTime (DateTime)
+import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, DefaultExpr, from, into, select, where_, orderBy, limit, groupBy, insert, delete, returning, union)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -49,8 +50,8 @@ spec = describe "Query builder" do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
     _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # runExec {}
-    rows <- from usersTable # select @"name n" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
-    (rows <#> _.n) `shouldEqual` [ "Bob", "Carol" ]
+    rows <- from usersTable # select @"name" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
+    rows `shouldEqual` [ { name: "Bob" }, { name: "Carol" } ]
 
   it "inserts a row and returns specific columns" $ withUsersTable do
     row <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"id, name" # runOne {}
@@ -58,15 +59,17 @@ spec = describe "Query builder" do
     r.name `shouldEqual` "Alice"
     (r.id > 0) `shouldEqual` true
 
+  it "inserts a row with default created_at and updated_at" $ withUsersTable do
+    row <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # returning @"created_at, updated_at" # runOne {}
+    r <- shouldBeJust row
+    r.created_at `shouldEqual` (r.updated_at :: DateTime)
+
   it "deletes with a condition and returns the deleted rows" $ withUsersTable do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
-    rows <- from usersTable # delete # where_ @"role = $role" # returningAll # run { role: "admin" }
+    rows <- from usersTable # delete # where_ @"role = $role" # returning @"name" # run { role: "admin" }
     Array.length rows `shouldEqual` 1
-    let
-      r = case Array.head rows of
-        Just x -> x
-        Nothing -> { id: 0, name: "", email: "", active: false, role: "" }
+    r <- shouldBeJust (Array.head rows)
     r.name `shouldEqual` "Alice"
 
   it "combines two queries with UNION" $ withUsersTable do
@@ -89,6 +92,8 @@ type UsersTable = Table "test_om_users"
   , email :: Unique String
   , active :: Default "true" Boolean
   , role :: String
+  , created_at :: DefaultExpr "now()" DateTime
+  , updated_at :: DefaultExpr "now()" DateTime
   )
 
 usersTable :: Proxy UsersTable
@@ -122,7 +127,7 @@ withUsersTable test = do
   conn <- testConnection
   _ <- PG.executeSimple createDDL conn
   Om.runOm { postgresConnection: conn }
-    { exception: \e -> throwError e
+    { exception: throwError
     , parseError: \errs -> throwError (Exception.error ("Parse error: " <> show errs))
     }
     test
@@ -137,5 +142,7 @@ withUsersTable test = do
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
       active BOOLEAN DEFAULT true NOT NULL,
-      role TEXT NOT NULL
+      role TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT now() NOT NULL
     )"""
