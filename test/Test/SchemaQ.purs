@@ -49,7 +49,7 @@ spec = describe "Query builder" do
     _ <- into usersTable # insert { name: "Alice", email: "a@t.com", role: "admin" } # runExec {}
     _ <- into usersTable # insert { name: "Bob", email: "b@t.com", role: "user" } # runExec {}
     _ <- into usersTable # insert { name: "Carol", email: "c@t.com", role: "mod" } # runExec {}
-    rows <- from usersTable # select @"name nose" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
+    rows <- from usersTable # select @"name n" # where_ @"id BETWEEN $lo AND $hi" # orderBy @"id" # run { lo: 2, hi: 3 }
     (rows <#> _.n) `shouldEqual` [ "Bob", "Carol" ]
 
   it "inserts a row and returns specific columns" $ withUsersTable do
