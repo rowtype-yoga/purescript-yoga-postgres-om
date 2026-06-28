@@ -2,23 +2,28 @@ module Test.SchemaQ where
 
 import Prelude
 
-import Control.Monad.Error.Class (throwError)
+import Control.Monad.Error.Class (throwError, try)
 import Control.Monad.Except (throwError) as Except
+import Data.Either (Either(..), isLeft)
 import Data.Array as Array
 import Data.Maybe (Maybe(..))
 import JS.BigInt as BigInt
+import Data.Time.Duration (Milliseconds(..))
 import Data.Newtype (class Newtype)
-import Effect.Aff (Aff)
+import Effect.Aff (Aff, delay, forkAff, joinFiber, killFiber)
+import Effect.Aff.Class (liftAff)
+import Effect.Aff.AVar as AVar
 import Effect.Class (class MonadEffect, liftEffect)
 import Effect.Exception as Exception
+import Effect.Ref as Ref
 import Foreign (ForeignError(..), MultipleErrors)
 import Test.Spec (Spec, describe, it)
 import Type.Proxy (Proxy(..))
 import Yoga.JSON (class ReadForeign, class WriteForeign, readImpl, writeImpl)
 import Yoga.Om as Om
 import Yoga.Postgres as PG
-import Yoga.Postgres.ClientOm (run, runOne, exec)
-import Yoga.Postgres.Schema (class PGTypeName, AutoIncrement, Default, ForeignKey, PrimaryKey, References, Table, TimestampTZ, Unique, WithCTEs, andCTE, cte, createTableDDL, delete, except_, from, fromCTE, groupBy, having, innerJoin, innerJoinAs, insert, intersect, into, leftJoin, leftJoinAs, limit, offset, onConflict, onConflictDoNothing, orderBy, returning, returningAll, select, set, union, unionAll, update, where_, with_)
+import Yoga.Postgres.ClientOm (create, exec, run, runOne, transactionally)
+import Yoga.Postgres.Schema (class PGTypeName, AutoIncrement, Default, ForeignKey, PrimaryKey, References, Table, TimestampTZ, Unique, andCTE, cte, createTableDDL, delete, except_, from, fromCTE, groupBy, having, innerJoin, innerJoinAs, insert, intersect, into, leftJoin, leftJoinAs, limit, offset, onConflict, onConflictDoNothing, orderBy, returning, returningAll, select, set, union, unionAll, update, where_, with_)
 
 spec :: Spec Unit
 spec = describe "Query builder" do
@@ -106,6 +111,218 @@ spec = describe "Query builder" do
       # exec {}
     rows <- from usersTable # select @"name" # run {}
     rows `shouldEqual` [ { name: "Alice2" } ]
+
+  describe "transactionally" do
+    it "runs ordinary schema operations against the transaction and commits" $ withUsersTable do
+      transactionally do
+        into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` [ { name: "Alice" } ]
+
+    it "reads its own writes before commit" $ withUsersTable do
+      rows <- transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        from usersTable
+          # select @"name, role"
+          # where_ @"email = $email"
+          # run { email: Email "a@t.com" }
+
+      rows `shouldEqual` [ { name: "Alice", role: Admin } ]
+
+    it "shares one transaction across ClientOm and schema operations" $ withUsersTable do
+      rows <- transactionally do
+        _ <- usersTable
+          # create { name: "Alice", email: Email "a@t.com", role: Admin }
+        from usersTable
+          # select @"name, role"
+          # where_ @"email = $email"
+          # run { email: Email "a@t.com" }
+
+      rows `shouldEqual` [ { name: "Alice", role: Admin } ]
+
+    it "returns the application value after commit" $ withUsersTable do
+      result <- transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        pure { status: "created", count: 1 }
+
+      result `shouldEqual` { status: "created", count: 1 }
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` [ { name: "Alice" } ]
+
+    it "rolls back typed Om failures" $ withUsersTable do
+      result <- try $ transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        Om.fatal "abort transaction"
+
+      isLeft result `shouldEqual` true
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` []
+
+    it "rolls back writes made by composed helpers" $ withUsersTable do
+      let
+        createUser name email role =
+          into usersTable
+            # insert { name, email, role }
+            # exec {}
+        rejectBatch = Om.fatal "inventory unavailable"
+
+      result <- try $ transactionally do
+        createUser "Alice" (Email "a@t.com") Admin
+        createUser "Bob" (Email "b@t.com") User
+        rejectBatch
+
+      isLeft result `shouldEqual` true
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` []
+
+    it "rolls back when an Om transaction fiber is cancelled" $ withUsersTable do
+      wrote <- liftEffect $ Ref.new false
+      transaction <- Om.unliftAff $ transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        liftEffect $ Ref.write true wrote
+        liftAff $ delay (Milliseconds 10000.0)
+
+      fiber <- liftAff $ forkAff transaction
+      liftAff $ delay (Milliseconds 50.0)
+      didWrite <- liftEffect $ Ref.read wrote
+      didWrite `shouldEqual` true
+      liftAff $ killFiber (Exception.error "cancel transaction") fiber
+
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` []
+
+    it "reuses a one-connection pool after commit and rollback" $ withSingleConnectionUsersTable do
+      transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        pure unit
+
+      failed <- try $ transactionally do
+        _ <- into usersTable
+          # insert { name: "Bob", email: Email "b@t.com", role: User }
+          # exec {}
+        Om.fatal "roll back Bob"
+      isLeft failed `shouldEqual` true
+
+      transactionally do
+        _ <- into usersTable
+          # insert { name: "Carol", email: Email "c@t.com", role: User }
+          # exec {}
+        pure unit
+
+      rows <- from usersTable # select @"name" # orderBy @"name" # run {}
+      rows `shouldEqual` [ { name: "Alice" }, { name: "Carol" } ]
+
+    it "isolates concurrent transactions until each commits" $ withUsersTable do
+      inserted <- liftAff AVar.empty
+      readRows <- liftAff AVar.empty
+      allowRead <- liftAff AVar.empty
+      allowCommit <- liftAff AVar.empty
+      let
+        isolatedInsert name email role = transactionally do
+          _ <- into usersTable
+            # insert { name, email, role }
+            # exec {}
+          liftAff $ AVar.put unit inserted
+          liftAff $ AVar.read allowRead
+          rows <- from usersTable # select @"name" # run {}
+          liftAff $ AVar.put unit readRows
+          liftAff $ AVar.read allowCommit
+          pure (Array.length rows)
+
+      alice <- Om.unliftAff $ isolatedInsert "Alice" (Email "a@t.com") Admin
+      bob <- Om.unliftAff $ isolatedInsert "Bob" (Email "b@t.com") User
+      aliceFiber <- liftAff $ forkAff alice
+      bobFiber <- liftAff $ forkAff bob
+
+      liftAff $ AVar.take inserted
+      liftAff $ AVar.take inserted
+      liftAff $ AVar.put unit allowRead
+      liftAff $ AVar.take readRows
+      liftAff $ AVar.take readRows
+      liftAff $ AVar.put unit allowCommit
+
+      aliceResult <- liftAff $ joinFiber aliceFiber
+      bobResult <- liftAff $ joinFiber bobFiber
+      case aliceResult, bobResult of
+        Right aliceCount, Right bobCount ->
+          [ aliceCount, bobCount ] `shouldEqual` [ 1, 1 ]
+        _, _ ->
+          liftEffect $ Exception.throwException $ Exception.error "concurrent transaction failed"
+
+      rows <- from usersTable # select @"name" # orderBy @"name" # run {}
+      rows `shouldEqual` [ { name: "Alice" }, { name: "Bob" } ]
+
+    it "rejects nested transactions and rolls back the outer transaction" $ withUsersTable do
+      failure <- transactionally
+          (do
+            _ <- into usersTable
+              # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+              # exec {}
+            transactionally do
+              _ <- into usersTable
+                # insert { name: "Bob", email: Email "b@t.com", role: User }
+                # exec {}
+              pure "nested transaction unexpectedly succeeded"
+          )
+        # Om.handleErrors
+            { exception: \cause -> pure (Exception.message cause)
+            , parseError: \_ -> pure "unexpected parse error"
+            }
+
+      failure `shouldEqual` "Yoga.Postgres does not support nested transactions"
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` []
+
+    it "routes begin failures through the exception channel without running the action" do
+      conn <- testConnection
+      PG.end conn
+      ran <- liftEffect $ Ref.new false
+      result <- try $ Om.runOm { postgresConnection: conn }
+        { exception: throwError }
+        (transactionally do
+          liftEffect $ Ref.write true ran
+        )
+
+      isLeft result `shouldEqual` true
+      liftEffect (Ref.read ran) >>= (_ `shouldEqual` false)
+
+    it "preserves the exact typed Om error payload" $ withUsersTable do
+      let expected = { available: 10, requested: 20 }
+      actual <- transactionally
+          (Om.throw { insufficientFunds: expected })
+        # Om.handleErrors
+            { insufficientFunds: pure
+            }
+      actual `shouldEqual` expected
+
+    it "rolls back SQL exceptions and keeps the connection usable" $ withUsersTable do
+      result <- try $ transactionally do
+        _ <- into usersTable
+          # insert { name: "Alice", email: Email "a@t.com", role: Admin }
+          # exec {}
+        { postgresConnection } <- Om.ask
+        _ <- PG.executeSimple
+          (PG.SQL "INSERT INTO missing_transaction_table VALUES (1)")
+          postgresConnection
+          # liftAff
+        pure unit
+
+      isLeft result `shouldEqual` true
+      rows <- from usersTable # select @"name" # run {}
+      rows `shouldEqual` []
 
   -- ── DELETE ──────────────────────────────────────────────────
 
@@ -356,6 +573,29 @@ testConnection =
 withUsersTable :: TestOm -> Aff Unit
 withUsersTable test = do
   conn <- testConnection
+  _ <- PG.executeSimple createDDL conn
+  Om.runOm { postgresConnection: conn }
+    { exception: throwError
+    , parseError: \errs -> throwError (Exception.error ("Parse error: " <> show errs))
+    }
+    test
+  _ <- PG.executeSimple dropDDL conn
+  PG.end conn
+  where
+  dropStr = "DROP TABLE IF EXISTS test_om_users CASCADE"
+  dropDDL = PG.SQL dropStr
+  createDDL = PG.SQL (dropStr <> "; " <> createTableDDL @UsersTable)
+
+withSingleConnectionUsersTable :: TestOm -> Aff Unit
+withSingleConnectionUsersTable test = do
+  conn <- PG.postgres
+    { host: PG.PostgresHost "localhost"
+    , port: PG.PostgresPort 5433
+    , database: PG.PostgresDatabase "test_playground"
+    , username: PG.PostgresUsername "postgres"
+    , password: PG.PostgresPassword "postgres"
+    , max: PG.MaxConnections 1
+    } # liftEffect
   _ <- PG.executeSimple createDDL conn
   Om.runOm { postgresConnection: conn }
     { exception: throwError

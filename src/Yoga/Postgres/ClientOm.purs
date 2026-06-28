@@ -5,13 +5,15 @@ import Prelude
 import Data.Array (filter, intercalate, length, mapWithIndex, take)
 import Data.Tuple.Nested (type (/\), (/\))
 import Data.Either (Either(..))
-import Data.Maybe (Maybe)
+import Data.Maybe (Maybe(..))
+import Data.Nullable as Nullable
 import Record (get) as Record
 import Data.Symbol (class IsSymbol, reflectSymbol)
 import Data.Traversable (traverse)
-import Control.Monad.Reader.Class (local)
+import Control.Monad.Error.Class (throwError, try)
 import Effect.Aff.Class (liftAff)
-import Foreign (Foreign, MultipleErrors)
+import Effect.Exception (Error, error)
+import Foreign (Foreign, MultipleErrors, unsafeFromForeign, unsafeToForeign)
 import Prim.Boolean (True, False)
 import Prim.Row (class Cons, class Lacks, class Union) as Row
 import Prim.RowList as RL
@@ -33,10 +35,38 @@ import Yoga.Postgres.Schema
   , Table, PrimaryKey, AutoIncrement, Unique, Default
   , ForeignKey, References, Nullable
   , columnCountRL, columnNamesRL, fieldToPGValue, recordValuesRL, setClauseRL
-  , class ExtractWord, class SkipSpaces, class SplitOnDot
+  , class ExtractWord, class SkipSpaces
   )
 import Yoga.Postgres.Schema as Schema
 
+
+
+foreign import transactionErrorImpl :: Foreign -> Error
+foreign import transactionFailureImpl :: Error -> Nullable.Nullable Foreign
+foreign import isTransactionConnection :: PG.Connection -> Boolean
+
+transactionally
+  :: forall r err a
+   . Om.Om { postgresConnection :: PG.Connection | r } err a
+  -> Om.Om { postgresConnection :: PG.Connection | r } err a
+transactionally action = do
+  context@{ postgresConnection } <- Om.ask
+  Om.throwWhen
+    { exception: error "Yoga.Postgres does not support nested transactions" }
+    (isTransactionConnection postgresConnection)
+  outcome <- liftAff $ try $ PG.withTransaction
+    (\transaction -> do
+      let transactionContext = context { postgresConnection = txToConnection transaction }
+      Om.runReader transactionContext action >>= case _ of
+        Left failure -> throwError (transactionErrorImpl (unsafeToForeign failure))
+        Right value -> pure value
+    )
+    postgresConnection
+  case outcome of
+    Right value -> pure value
+    Left cause -> case Nullable.toMaybe (transactionFailureImpl cause) of
+      Just failure -> throwError (unsafeFromForeign failure)
+      Nothing -> Om.throw { exception: cause }
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- Query builder bridge (Schema.Q -> Om)
@@ -73,9 +103,7 @@ exec
   => { | params }
   -> Schema.Q tables () params stage
   -> Om.Om { postgresConnection :: PG.Connection | r } err Unit
-exec params q = do
-  { postgresConnection } <- Om.ask
-  Schema.runExecute postgresConnection params q # liftAff # void
+exec params q = void (execCount params q)
 
 execCount
   :: forall tables params paramsRL stage r err
@@ -87,6 +115,7 @@ execCount
 execCount params q = do
   { postgresConnection } <- Om.ask
   Schema.runExecute postgresConnection params q # liftAff
+
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- WHERE operators
@@ -1833,17 +1862,6 @@ deleteWhereReturning whereRec _ = do
 -- Transaction
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-withTransaction
-  :: forall r err a
-   . Om.Om { postgresConnection :: PG.Connection | r } err a
-  -> Om.Om { postgresConnection :: PG.Connection | r } err a
-withTransaction action = do
-  { postgresConnection } <- Om.ask
-  tx <- PG.begin postgresConnection # liftAff
-  let txConn = txToConnection tx
-  result <- local (_ { postgresConnection = txConn }) action
-  PG.commit tx # liftAff
-  pure result
 
 foreign import txToConnection :: PG.Transaction -> PG.Connection
 

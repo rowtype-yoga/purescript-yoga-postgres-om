@@ -6,7 +6,7 @@
         "core": {
           "dependencies": [
             {
-              "aff": ">=7.1.0 <8.0.0"
+              "aff": ">=8.0.0 <9.0.0"
             },
             {
               "arrays": ">=7.3.0 <8.0.0"
@@ -21,16 +21,22 @@
               "either": ">=6.1.0 <7.0.0"
             },
             {
+              "exceptions": ">=6.1.0 <7.0.0"
+            },
+            {
               "foldable-traversable": ">=6.0.0 <7.0.0"
             },
             {
               "foreign": ">=7.0.0 <8.0.0"
             },
             {
-              "heterogeneous": ">=0.6.0 <0.7.0"
+              "heterogeneous": ">=0.7.0 <0.8.0"
             },
             {
               "maybe": ">=6.0.0 <7.0.0"
+            },
+            {
+              "nullable": ">=6.0.0 <7.0.0"
             },
             {
               "ordered-collections": ">=3.2.0 <4.0.0"
@@ -57,21 +63,24 @@
               "yoga-json": ">=5.2.1 <6.0.0"
             },
             {
-              "yoga-om": ">=1.5.2 <2.0.0"
+              "yoga-om": ">=2.2.1 <3.0.0"
             },
             {
-              "yoga-om-layer": ">=1.2.2 <2.0.0"
+              "yoga-om-layer": ">=2.1.0 <3.0.0"
             },
             {
-              "yoga-postgres": "*"
+              "yoga-postgres": ">=0.3.2 <0.4.0"
             },
             {
-              "yoga-sql-types": ">=0.1.0 <0.2.0"
+              "yoga-sql-types": ">=0.2.0 <0.3.0"
             }
           ]
         },
         "test": {
           "dependencies": [
+            {
+              "avar": ">=5.0.1 <6.0.0"
+            },
             {
               "console": ">=6.0.0 <7.0.0"
             },
@@ -85,17 +94,13 @@
         }
       }
     },
-    "extra_packages": {
-      "yoga-postgres": {
-        "path": "../purescript-yoga-postgres"
-      }
-    }
+    "extra_packages": {}
   },
   "packages": {
     "aff": {
       "type": "registry",
-      "version": "7.1.0",
-      "integrity": "sha256-/nOpDQVnKIoP1pQ1ZZBYpadK0TuMlG4WwufGzJpsfD0=",
+      "version": "8.0.0",
+      "integrity": "sha256-9BRIrSdRoYybfiUmBqgKJ66cPqxYHb277bVWQMn/9sg=",
       "dependencies": [
         "control",
         "datetime",
@@ -466,8 +471,8 @@
     },
     "heterogeneous": {
       "type": "registry",
-      "version": "0.6.0",
-      "integrity": "sha256-nQgk2iHYe5LIi6ZzREgWaCU3y8oCwdhDSukT6xVMWdk=",
+      "version": "0.7.0",
+      "integrity": "sha256-pQwcFvhWL8noktxaoD7FlLs2F2lYf3QHoyO0VOWO3I0=",
       "dependencies": [
         "either",
         "foldable-traversable",
@@ -1053,8 +1058,8 @@
     },
     "yoga-om": {
       "type": "registry",
-      "version": "1.5.2",
-      "integrity": "sha256-2ys14BF6NPgzFDFUIFk0EDxmqkA8+yghIA9TXHlOmE0=",
+      "version": "2.2.1",
+      "integrity": "sha256-nahYX6UD7/7chFM5hxGGVITSbiLXKb0gbP3PV8CvsXY=",
       "dependencies": [
         "aff",
         "aff-retry",
@@ -1085,12 +1090,13 @@
     },
     "yoga-om-layer": {
       "type": "registry",
-      "version": "1.2.2",
-      "integrity": "sha256-Usw2ZysteSYNkEG3CDmVVXUk7cgr1mntkmhbR33nF6M=",
+      "version": "2.1.0",
+      "integrity": "sha256-4XxwLT/1JJQovIkH/qog5YRa4WcP8SbfKFrWs214/sQ=",
       "dependencies": [
         "aff",
         "aff-retry",
         "arrays",
+        "control",
         "effect",
         "exceptions",
         "foldable-traversable",
@@ -1102,6 +1108,7 @@
         "record",
         "record-studio",
         "refs",
+        "tailrec",
         "transformers",
         "type-equality",
         "typelevel-prelude",
@@ -1111,8 +1118,9 @@
       ]
     },
     "yoga-postgres": {
-      "type": "local",
-      "path": "../purescript-yoga-postgres",
+      "type": "registry",
+      "version": "0.3.2",
+      "integrity": "sha256-3xDBcPLrIRYbrj2k7Y+V6WcxD+I7yls90AjBCQS1NCk=",
       "dependencies": [
         "aff",
         "arrays",
@@ -1148,8 +1156,8 @@
     },
     "yoga-sql-types": {
       "type": "registry",
-      "version": "0.1.0",
-      "integrity": "sha256-vxOgnj3HK8F5gRHCNkIPNirORQtCBEKozG+CnrHtB84=",
+      "version": "0.2.0",
+      "integrity": "sha256-/fiSiEmSQ8UH2N7vp/E02Eo+Krbs6iGcre9haDV34Q8=",
       "dependencies": [
         "arrays",
         "bifunctors",

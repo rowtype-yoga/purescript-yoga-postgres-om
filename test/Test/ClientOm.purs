@@ -31,7 +31,7 @@ import Yoga.Postgres.ClientOm
   , gt, gte, ilike, inArray, join, like_, lt, lte
   , maxOf, minOf, minOfWhere, ne, not_, or_
   , selectFrom, selectFromWhere, selectOneFrom, selectOneFromWhere
-  , sumOf, sumOfWhere, updateWhere, upsert, upsertMany, withTransaction
+  , sumOf, sumOfWhere, transactionally, updateWhere, upsert, upsertMany
   )
 import Yoga.Postgres.Schema (Table, PrimaryKey, AutoIncrement, Unique, Default, ForeignKey, References, PGUUID)
 
@@ -541,7 +541,7 @@ spec = describe "ClientOm" do
 
   describe "Transactions" do
     it "commits multiple inserts atomically" $ withUsersTable do
-      withTransaction do
+      transactionally do
         _ <- usersTable # create { name: "Alice", email: "a@t.com", role: "admin" }
         _ <- usersTable # create { name: "Bob", email: "b@t.com", role: "user" }
         pure unit
