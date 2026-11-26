@@ -29,7 +29,7 @@
     },
     "package_set": {
       "address": {
-        "url": "https://raw.githubusercontent.com/rowtype-yoga/purescript-go-package-sets/go-0.1.18-20261126.4/packages.json"
+        "url": "https://raw.githubusercontent.com/rowtype-yoga/purescript-go-package-sets/go-0.1.18-20261126.5/packages.json"
       },
       "compiler": ">=0.15.15 <0.16.0",
       "content": {
@@ -277,6 +277,7 @@
         "unordered-collections": "3.1.0",
         "unsafe-coerce": "6.0.0",
         "untagged-union": "1.0.0",
+        "uuid": "9.0.0",
         "variant": "8.0.0",
         "yoga-connect": {
           "git": "https://github.com/rowtype-yoga/purescript-yoga-connect.git",
@@ -377,6 +378,113 @@
           ]
         },
         "yoga-options": "0.1.1",
+        "yoga-postgres": {
+          "git": "https://github.com/rowtype-yoga/purescript-yoga-postgres.git",
+          "ref": "v0.4.0",
+          "dependencies": [
+            "aff",
+            "arrays",
+            "datetime",
+            "effect",
+            "either",
+            "enums",
+            "exceptions",
+            "foldable-traversable",
+            "foreign",
+            "heterogeneous",
+            "integers",
+            "js-bigints",
+            "lists",
+            "maybe",
+            "newtype",
+            "nullable",
+            "numbers",
+            "ordered-collections",
+            "prelude",
+            "record",
+            "strings",
+            "transformers",
+            "typelevel-prelude",
+            "unsafe-coerce",
+            "uuid",
+            "yoga-json",
+            "yoga-sql-types"
+          ]
+        },
+        "yoga-postgres-io": {
+          "git": "https://github.com/rowtype-yoga/purescript-yoga-postgres.git",
+          "ref": "v0.4.0",
+          "subdir": "io",
+          "dependencies": [
+            "effect",
+            "either",
+            "exceptions",
+            "foreign",
+            "go-io",
+            "heterogeneous",
+            "maybe",
+            "newtype",
+            "nullable",
+            "ordered-collections",
+            "prelude",
+            "transformers",
+            "typelevel-prelude",
+            "yoga-json",
+            "yoga-postgres",
+            "yoga-sql-types"
+          ]
+        },
+        "yoga-postgres-om": {
+          "git": "https://github.com/rowtype-yoga/purescript-yoga-postgres-om.git",
+          "ref": "v0.2.0",
+          "dependencies": [
+            "aff",
+            "arrays",
+            "console",
+            "effect",
+            "either",
+            "exceptions",
+            "foldable-traversable",
+            "foreign",
+            "foreign-object",
+            "heterogeneous",
+            "maybe",
+            "nullable",
+            "ordered-collections",
+            "prelude",
+            "record",
+            "transformers",
+            "tuples",
+            "typelevel-prelude",
+            "unsafe-coerce",
+            "yoga-json",
+            "yoga-om",
+            "yoga-om-layer",
+            "yoga-postgres",
+            "yoga-sql-types"
+          ]
+        },
+        "yoga-postgres-omio": {
+          "git": "https://github.com/rowtype-yoga/purescript-yoga-postgres-om.git",
+          "ref": "v0.2.0",
+          "subdir": "omio",
+          "dependencies": [
+            "either",
+            "foreign",
+            "go-io",
+            "heterogeneous",
+            "maybe",
+            "ordered-collections",
+            "prelude",
+            "transformers",
+            "variant",
+            "yoga-go-http-om",
+            "yoga-json",
+            "yoga-postgres",
+            "yoga-postgres-io",
+            "yoga-sql-types"
+          ]
+        },
         "yoga-protobuf": {
           "git": "https://github.com/rowtype-yoga/purescript-yoga-protobuf.git",
           "ref": "v0.2.0",
@@ -393,6 +501,34 @@
             "ordered-collections",
             "partial",
             "prelude"
+          ]
+        },
+        "yoga-sql-types": {
+          "git": "https://github.com/rowtype-yoga/purescript-yoga-sql-types.git",
+          "ref": "v0.3.0",
+          "dependencies": [
+            "arrays",
+            "bifunctors",
+            "either",
+            "foldable-traversable",
+            "foreign",
+            "foreign-object",
+            "heterogeneous",
+            "identity",
+            "lists",
+            "maybe",
+            "newtype",
+            "nullable",
+            "ordered-collections",
+            "partial",
+            "prelude",
+            "record",
+            "safe-coerce",
+            "transformers",
+            "tuples",
+            "typelevel-prelude",
+            "unsafe-coerce",
+            "yoga-json"
           ]
         },
         "yoga-strom-io": {
@@ -421,21 +557,7 @@
         "yoga-tree": "1.0.0"
       }
     },
-    "extra_packages": {
-      "uuid": "9.0.0",
-      "yoga-postgres": {
-        "path": "../../../yoga-postgres-ws-go"
-      },
-      "yoga-postgres-io": {
-        "path": "../../../yoga-postgres-ws-go/io"
-      },
-      "yoga-postgres-omio": {
-        "path": "../../omio"
-      },
-      "yoga-sql-types": {
-        "path": "../../../yoga-sql-types-ws-go"
-      }
-    }
+    "extra_packages": {}
   },
   "packages": {
     "aff": {
@@ -1509,8 +1631,9 @@
       ]
     },
     "yoga-postgres": {
-      "type": "local",
-      "path": "../../../yoga-postgres-ws-go",
+      "type": "git",
+      "url": "https://github.com/rowtype-yoga/purescript-yoga-postgres.git",
+      "rev": "9d3ebf5fc359653e7635f3a4cfa502f9c72ecb2e",
       "dependencies": [
         "aff",
         "arrays",
@@ -1542,8 +1665,10 @@
       ]
     },
     "yoga-postgres-io": {
-      "type": "local",
-      "path": "../../../yoga-postgres-ws-go/io",
+      "type": "git",
+      "url": "https://github.com/rowtype-yoga/purescript-yoga-postgres.git",
+      "rev": "9d3ebf5fc359653e7635f3a4cfa502f9c72ecb2e",
+      "subdir": "io",
       "dependencies": [
         "effect",
         "either",
@@ -1564,8 +1689,10 @@
       ]
     },
     "yoga-postgres-omio": {
-      "type": "local",
-      "path": "../../omio",
+      "type": "git",
+      "url": "https://github.com/rowtype-yoga/purescript-yoga-postgres-om.git",
+      "rev": "ad2b92e799ff1ac85d6477e5508d2eff6e00f556",
+      "subdir": "omio",
       "dependencies": [
         "either",
         "foreign",
@@ -1584,8 +1711,9 @@
       ]
     },
     "yoga-sql-types": {
-      "type": "local",
-      "path": "../../../yoga-sql-types-ws-go",
+      "type": "git",
+      "url": "https://github.com/rowtype-yoga/purescript-yoga-sql-types.git",
+      "rev": "a65dc29f8aae53b89254deafd620ae12e1c84e3a",
       "dependencies": [
         "arrays",
         "bifunctors",
