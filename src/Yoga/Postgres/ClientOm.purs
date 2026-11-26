@@ -14,6 +14,7 @@ import Control.Monad.Error.Class (throwError, try)
 import Effect.Aff.Class (liftAff)
 import Effect.Exception (Error, error)
 import Foreign (Foreign, MultipleErrors, unsafeFromForeign, unsafeToForeign)
+import Foreign.Object.Unsafe (unsafeIndex) as Object
 import Prim.Boolean (True, False)
 import Prim.Row (class Cons, class Lacks, class Union) as Row
 import Prim.RowList as RL
@@ -22,7 +23,6 @@ import Prim.RowList (class RowToList)
 import Prim.TypeError (class Fail, Text)
 import Type.Proxy (Proxy(..))
 import Type.RowList (class ListToRow)
-import Unsafe.Coerce (unsafeCoerce)
 import Yoga.JSON (class ReadForeign)
 import Yoga.JSON as JSON
 import Yoga.Om as Om
@@ -41,9 +41,12 @@ import Yoga.Postgres.Schema as Schema
 
 
 
+-- | A column of a row whose type the statement fixes, as it is, unchecked.
+unsafeColumn :: forall @name a. IsSymbol name => Foreign -> a
+unsafeColumn row = unsafeFromForeign (Object.unsafeIndex (unsafeFromForeign row) (reflectSymbol (Proxy :: Proxy name)))
+
 foreign import transactionErrorImpl :: Foreign -> Error
 foreign import transactionFailureImpl :: Error -> Nullable.Nullable Foreign
-foreign import isTransactionConnection :: PG.Connection -> Boolean
 
 transactionally
   :: forall r err a
@@ -53,10 +56,10 @@ transactionally action = do
   context@{ postgresConnection } <- Om.ask
   Om.throwWhen
     { exception: error "Yoga.Postgres does not support nested transactions" }
-    (isTransactionConnection postgresConnection)
+    (PG.isTransactionConnection postgresConnection)
   outcome <- liftAff $ try $ PG.withTransaction
     (\transaction -> do
-      let transactionContext = context { postgresConnection = txToConnection transaction }
+      let transactionContext = context { postgresConnection = PG.txToConnection transaction }
       Om.runReader transactionContext action >>= case _ of
         Left failure -> throwError (transactionErrorImpl (unsafeToForeign failure))
         Right value -> pure value
@@ -234,7 +237,7 @@ else instance FieldToPGValue a => WhereFieldSQL (ILike a) where
 
 else instance FieldToPGValue a => WhereFieldSQL (InArray a) where
   whereFieldSQLFragment (InArray arr) col idx =
-    { sql: col <> " = ANY($" <> show idx <> ")", values: [ unsafeCoerce arr ], nextIdx: idx + 1 }
+    { sql: col <> " = ANY($" <> show idx <> ")", values: [ PG.unsafePGValue arr ], nextIdx: idx + 1 }
 
 else instance WhereFieldSQL IsNull where
   whereFieldSQLFragment _ col idx =
@@ -753,7 +756,7 @@ count
 count _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) [] postgresConnection # liftAff
-  pure (unsafeCoerce row).count
+  pure (unsafeColumn @"count" row)
   where
   sql = "SELECT COUNT(*)::int AS count FROM " <> reflectSymbol (Proxy :: Proxy name)
 
@@ -769,7 +772,7 @@ countWhere
 countWhere whereRec _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) values postgresConnection # liftAff
-  pure (unsafeCoerce row).count
+  pure (unsafeColumn @"count" row)
   where
   whereResult = whereClauseFragments (Proxy :: Proxy whereRL) whereRec 1
   sql = "SELECT COUNT(*)::int AS count FROM " <> reflectSymbol (Proxy :: Proxy name)
@@ -792,7 +795,7 @@ exists
 exists pk _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) [ fieldToPGValue pk ] postgresConnection # liftAff
-  pure (unsafeCoerce row).exists
+  pure (unsafeColumn @"exists" row)
   where
   sql = "SELECT EXISTS(SELECT 1 FROM " <> reflectSymbol (Proxy :: Proxy name)
     <> " WHERE " <> reflectSymbol (Proxy :: Proxy pkCol) <> " = $1) AS exists"
@@ -809,7 +812,7 @@ existsWhere
 existsWhere whereRec _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) values postgresConnection # liftAff
-  pure (unsafeCoerce row).exists
+  pure (unsafeColumn @"exists" row)
   where
   whereResult = whereClauseFragments (Proxy :: Proxy whereRL) whereRec 1
   sql = "SELECT EXISTS(SELECT 1 FROM " <> reflectSymbol (Proxy :: Proxy name)
@@ -1075,7 +1078,7 @@ findByIdIn
 findByIdIn [] _ = pure []
 findByIdIn pks _ = do
   { postgresConnection } <- Om.ask
-  result <- PG.query (PG.SQL sql) [ unsafeCoerce pks ] postgresConnection # liftAff
+  result <- PG.query (PG.SQL sql) [ PG.unsafePGValue pks ] postgresConnection # liftAff
   traverse parseRow result.rows
   where
   sql = "SELECT * FROM " <> reflectSymbol (Proxy :: Proxy name)
@@ -1405,7 +1408,7 @@ findFirst
   -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) (Page row)
 findFirst limit _ = do
   { postgresConnection } <- Om.ask
-  result <- PG.query (PG.SQL sql) [ unsafeCoerce (limit + 1) ] postgresConnection # liftAff
+  result <- PG.query (PG.SQL sql) [ PG.unsafePGValue (limit + 1) ] postgresConnection # liftAff
   allRows <- traverse parseRow result.rows
   pure { items: take limit allRows, hasMore: length allRows > limit }
   where
@@ -1428,7 +1431,7 @@ findAfter
   -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) (Page row)
 findAfter cursor limit _ = do
   { postgresConnection } <- Om.ask
-  result <- PG.query (PG.SQL sql) [ fieldToPGValue cursor, unsafeCoerce (limit + 1) ] postgresConnection # liftAff
+  result <- PG.query (PG.SQL sql) [ fieldToPGValue cursor, PG.unsafePGValue (limit + 1) ] postgresConnection # liftAff
   allRows <- traverse parseRow result.rows
   pure { items: take limit allRows, hasMore: length allRows > limit }
   where
@@ -1452,7 +1455,7 @@ findBefore
   -> Om.Om { postgresConnection :: PG.Connection | r } (parseError :: MultipleErrors | err) (Page row)
 findBefore cursor limit _ = do
   { postgresConnection } <- Om.ask
-  result <- PG.query (PG.SQL sql) [ fieldToPGValue cursor, unsafeCoerce (limit + 1) ] postgresConnection # liftAff
+  result <- PG.query (PG.SQL sql) [ fieldToPGValue cursor, PG.unsafePGValue (limit + 1) ] postgresConnection # liftAff
   allRows <- traverse parseRow result.rows
   pure { items: take limit allRows, hasMore: length allRows > limit }
   where
@@ -1488,7 +1491,7 @@ findFirstWhere whereRec limit _ = do
     <> " ORDER BY " <> reflectSymbol (Proxy :: Proxy col) <> " ASC"
     <> " LIMIT $" <> show whereResult.nextIdx
   values = whereResult.values
-    <> [ unsafeCoerce (limit + 1) ]
+    <> [ PG.unsafePGValue (limit + 1) ]
 
 findAfterWhere
   :: forall @col name cols colEntry rest row colType whereRow whereRL r err
@@ -1522,7 +1525,7 @@ findAfterWhere whereRec cursor limit _ = do
     <> " ORDER BY " <> reflectSymbol (Proxy :: Proxy col) <> " ASC"
     <> " LIMIT $" <> show limitIdx
   values = whereResult.values
-    <> [ fieldToPGValue cursor, unsafeCoerce (limit + 1) ]
+    <> [ fieldToPGValue cursor, PG.unsafePGValue (limit + 1) ]
 
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1607,7 +1610,7 @@ findWhereLimited whereRec dir opts _ = do
     <> " LIMIT $" <> show limitIdx
     <> " OFFSET $" <> show offsetIdx
   values = whereResult.values
-    <> [ unsafeCoerce opts.limit, unsafeCoerce opts.offset ]
+    <> [ PG.unsafePGValue opts.limit, PG.unsafePGValue opts.offset ]
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- Aggregations
@@ -1624,7 +1627,7 @@ sumOf
 sumOf _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) [] postgresConnection # liftAff
-  pure (unsafeCoerce row).result
+  pure (unsafeColumn @"result" row)
   where
   sql = "SELECT COALESCE(SUM(" <> reflectSymbol (Proxy :: Proxy col)
     <> "), 0)::float8 AS result FROM " <> reflectSymbol (Proxy :: Proxy name)
@@ -1644,7 +1647,7 @@ sumOfWhere
 sumOfWhere whereRec _ = do
   { postgresConnection } <- Om.ask
   row <- PG.unsafe (PG.SQL sql) values postgresConnection # liftAff
-  pure (unsafeCoerce row).result
+  pure (unsafeColumn @"result" row)
   where
   whereResult = whereClauseFragments (Proxy :: Proxy whereRL) whereRec 1
   sql = "SELECT COALESCE(SUM(" <> reflectSymbol (Proxy :: Proxy col)
@@ -1663,7 +1666,7 @@ avgOf
 avgOf _ = do
   { postgresConnection } <- Om.ask
   maybeRow <- PG.queryOne (PG.SQL sql) [] postgresConnection # liftAff
-  pure (maybeRow <#> \row -> (unsafeCoerce row).result)
+  pure (maybeRow <#> \row -> unsafeColumn @"result" row)
   where
   sql = "SELECT AVG(" <> reflectSymbol (Proxy :: Proxy col)
     <> ")::float8 AS result FROM " <> reflectSymbol (Proxy :: Proxy name)
@@ -1684,7 +1687,7 @@ avgOfWhere
 avgOfWhere whereRec _ = do
   { postgresConnection } <- Om.ask
   maybeRow <- PG.queryOne (PG.SQL sql) values postgresConnection # liftAff
-  pure (maybeRow <#> \row -> (unsafeCoerce row).result)
+  pure (maybeRow <#> \row -> unsafeColumn @"result" row)
   where
   whereResult = whereClauseFragments (Proxy :: Proxy whereRL) whereRec 1
   sql = "SELECT AVG(" <> reflectSymbol (Proxy :: Proxy col)
@@ -1863,7 +1866,6 @@ deleteWhereReturning whereRec _ = do
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 
-foreign import txToConnection :: PG.Transaction -> PG.Connection
 
 -- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 -- Internal

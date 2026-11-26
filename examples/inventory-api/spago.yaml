@@ -1,0 +1,23 @@
+package:
+  name: inventory-api
+  dependencies:
+    - arrays
+    - either
+    - go-io
+    - maybe
+    - newtype
+    - prelude
+    - strings
+    - yoga-go-http-om
+    - yoga-http-api
+    - yoga-json
+    - yoga-om
+    - yoga-postgres
+    - yoga-postgres-io
+    - yoga-postgres-omio
+    - yoga-sql-types
+  run:
+    main: Main
+workspace:
+  packageSet:
+    url: https://raw.githubusercontent.com/rowtype-yoga/purescript-go-package-sets/go-0.1.18-20261126.5/packages.json

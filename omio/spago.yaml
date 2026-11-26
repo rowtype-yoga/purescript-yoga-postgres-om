@@ -1,0 +1,36 @@
+package:
+  name: yoga-postgres-omio
+  dependencies:
+    - either
+    - foreign
+    - go-io
+    - heterogeneous
+    - maybe
+    - ordered-collections
+    - prelude
+    - transformers
+    - variant
+    - yoga-go-http-om
+    - yoga-json
+    - yoga-postgres
+    - yoga-postgres-io
+    - yoga-sql-types
+  test:
+    main: Test.Postgres.OmIO.Main
+    # googoo also compiles the root package's specs here (iris-go-backend#71), so they get
+    # their dependencies too.
+    dependencies:
+      - aff
+      - arrays
+      - avar
+      - console
+      - effect
+      - exceptions
+      - go-io
+      - nullable
+      - record
+      - spec
+      - tuples
+      - typelevel-prelude
+      - unsafe-coerce
+      - yoga-om
