@@ -16,15 +16,15 @@ import Effect (Effect)
 import Effect.Class (liftEffect)
 import Go.IO (IO, launchIO_)
 import Go.IO.Console (log)
-import Yoga.Go.HTTP.Om (Handler, Host(..), OmIO, Port(..), createServer, defaultServerOptions, handle, listen, registerAPIWith, reject, respond)
-import Yoga.Go.HTTP.Om.Route (GET, JSON, POST, Response, Route)
+import Yoga.HTTP.Mog (Handler, Host(..), Mog, Port(..), createServer, defaultServerOptions, handle, listen, registerAPIWith, reject, respond)
+import Yoga.HTTP.Mog.Route (GET, JSON, POST, Response, Route)
 import Yoga.HTTP.API.Path (class ParseParam, type (/), type (:), type (:?))
 import Yoga.JSON (class ReadForeign, class WriteForeign)
 import Yoga.Om (ask)
 import Yoga.Postgres as PG
 import Yoga.Postgres.IO as PGIO
-import Yoga.Postgres.OmIO (throwParseErrors)
-import Yoga.Postgres.TypedQueryOmIO (executeSql, executeSqlOne)
+import Yoga.Postgres.Mog (throwParseErrors)
+import Yoga.Postgres.TypedQueryMog (executeSql, executeSqlOne)
 import Yoga.SQL.PostgresTypes (SQLQuery, arg, sql, (^))
 
 type InventoryAPI = { addProduct :: AddProduct, getProduct :: GetProduct, lowStock :: LowStock, sell :: Sell }
@@ -137,7 +137,7 @@ parseStock count
 
 -- Small helpers.
 
-orBadRequest :: forall ctx err a. Either String a -> OmIO ctx (badRequest :: Response () Problem | err) a
+orBadRequest :: forall ctx err a. Either String a -> Mog ctx (badRequest :: Response () Problem | err) a
 orBadRequest = either (\error -> reject @"badRequest" { error }) pure
 
 unknown :: Sku -> Problem

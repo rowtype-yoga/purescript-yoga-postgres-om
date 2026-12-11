@@ -1,6 +1,6 @@
 # Inventory API on Postgres
 
-yoga-go-http-om's [inventory API](https://github.com/rowtype-yoga/purescript-yoga-go-http-om/tree/main/examples/inventory-api),
+yoga-http-mog's [inventory API](https://github.com/rowtype-yoga/purescript-yoga-http-mog/tree/main/examples/inventory-api),
 with the stock in Postgres instead of an `IORef`. Same routes, same answers, and it remembers
 them when you restart it. One PureScript file, one Go binary.
 
@@ -35,7 +35,7 @@ The whole thing is [src/Main.purs](src/Main.purs).
 
 ## Running it
 
-You need googoo 0.1.18-go.5 or newer, Go 1.27 and Docker.
+You need googoo 0.1.19-go.6 or newer, Go 1.27 and Docker.
 
 ```bash
 cd examples/inventory-api
@@ -44,7 +44,7 @@ googoo run --go
 ```
 
 It gets its packages from the
-[Go package set](https://github.com/rowtype-yoga/purescript-go-package-sets) `go-0.1.18-20261126.5`.
+[Go package set](https://github.com/rowtype-yoga/purescript-go-package-sets), at the commit that moved yoga-postgres-omio to Mog.
 
 ```
 $ curl --json '{"sku":"WIDGET-1","name":"Widget","stock":12}' localhost:8070/products
