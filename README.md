@@ -58,9 +58,9 @@ workspace:
     url: https://raw.githubusercontent.com/rowtype-yoga/purescript-go-package-sets/go-0.1.18-20261126.5/packages.json
 ```
 
-If you're writing a [yoga-go-http-om](https://github.com/rowtype-yoga/purescript-yoga-go-http-om)
-server, its handlers are `OmIO`, not `Om`. `yoga-postgres-omio` is the same API for those:
-`Yoga.Postgres.OmIO`, `Yoga.Postgres.PostgresOmIO` and `Yoga.Postgres.TypedQueryOmIO`, each query
+If you're writing a [yoga-http-mog](https://github.com/rowtype-yoga/purescript-yoga-http-mog)
+server, its handlers are `Mog`, not `Om`. `yoga-postgres-omio` is the same API for those:
+`Yoga.Postgres.Mog`, `Yoga.Postgres.PostgresMog` and `Yoga.Postgres.TypedQueryMog`, each query
 on the request's goroutine. A handler can only fail with the responses its route has, so
 `throwParseErrors` turns a row that doesn't fit into a 500:
 
@@ -85,7 +85,7 @@ Start Postgres with `docker compose -f docker-compose.test.yml up -d --wait`, th
 ```bash
 spago test -p yoga-postgres-om                                  # JavaScript
 googoo run -p yoga-postgres-om --main Test.Main                 # Go
-googoo run -p yoga-postgres-omio --main Test.Postgres.OmIO.Main  # Go, the OmIO version
+googoo run -p yoga-postgres-omio --main Test.Postgres.Mog.Main    # Go, the Mog version
 ```
 
 ## License
